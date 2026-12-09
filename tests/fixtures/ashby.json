@@ -1,0 +1,45 @@
+{
+ "jobs": [
+  {
+   "id": "c-1",
+   "title": "Agentic AI Engineer",
+   "location": "New York, NY",
+   "isRemote": false,
+   "workplaceType": "Hybrid",
+   "publishedAt": "2026-12-09T21:46:44.363412+00:00",
+   "jobUrl": "https://jobs.ashbyhq.com/gamma/c-1",
+   "isListed": true,
+   "descriptionPlain": "Multi-agent orchestration with AWS Bedrock and AWS Lambda. Python, RAG, prompt engineering. Visa sponsorship is available.",
+   "compensation": {
+    "summaryComponents": [
+     {
+      "compensationType": "Salary",
+      "interval": "1 YEAR",
+      "minValue": 130000,
+      "maxValue": 170000,
+      "currencyCode": "USD"
+     }
+    ]
+   }
+  },
+  {
+   "id": "c-2",
+   "title": "ML Engineer, Defense",
+   "location": "Remote",
+   "isRemote": true,
+   "publishedAt": "2026-12-09T20:46:44.363412+00:00",
+   "jobUrl": "https://x/c-2",
+   "isListed": true,
+   "descriptionPlain": "PyTorch. Must be a U.S. citizen. ITAR controlled."
+  },
+  {
+   "id": "c-3",
+   "title": "AI Engineer (hidden)",
+   "location": "Remote",
+   "publishedAt": "2026-12-09T20:46:44.363412+00:00",
+   "jobUrl": "https://x/c-3",
+   "isListed": false,
+   "descriptionPlain": "x"
+  }
+ ]
+}

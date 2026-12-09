@@ -1,0 +1,383 @@
+import json
+import os
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+from radar import pipeline
+from radar.filters import hard_filter, sponsorship, title_filter
+from radar.models import Job
+from radar.scoring import Profile, Track, load_profile, score_job, seniority
+from radar.filters import is_us
+from radar.resume import tailor
+from radar.sources import amazon
+from radar.skills import extract_skills, key_skills
+from radar.sources import apify, ashby, greenhouse, lever, smartrecruiters, workday
+from radar.sources._common import is_recent
+from radar.store import Store
+from radar.text import html_to_text, parse_salary, parse_years, workday_posted, years_bucket
+
+FIX = Path(__file__).parent / "fixtures"
+ROOT = Path(__file__).parent.parent
+load = lambda n: json.loads((FIX / f"{n}.json").read_text())
+
+
+class FakeHttp:
+    """Routes URLs to fixtures."""
+
+    def __init__(self):
+        self.calls = []
+
+    def get(self, url, **kw):
+        self.calls.append(url)
+        if "greenhouse" in url:
+            return load("greenhouse")
+        if "lever" in url:
+            return load("lever")
+        if "ashbyhq" in url:
+            return load("ashby")
+        if "myworkdayjobs" in url:
+            return load("workday_detail")
+        if "amazon.jobs" in url:
+            return load("amazon")
+        if "smartrecruiters" in url:
+            return load("sr_detail") if url.rstrip("/").endswith("744") else load("sr_list")
+        raise AssertionError(url)
+
+    def post(self, url, **kw):
+        self.calls.append(url)
+        if "myworkdayjobs" in url:
+            return load("workday_list")
+        if "apify" in url:
+            return load("apify")
+        raise AssertionError(url)
+
+
+class TestSkills(unittest.TestCase):
+    def test_acronyms_are_case_sensitive(self):
+        s = extract_skills("rag doll, spark joy, you will excel, the git of it")
+        self.assertEqual(s, {})
+        s = extract_skills("RAG with LLMs, Spark, Excel, Git")
+        for k in ("RAG", "LLM", "Spark", "Excel", "Git"):
+            self.assertIn(k, s)
+
+    def test_implied_parents(self):
+        s = extract_skills("PySpark jobs on AWS Lambda")
+        self.assertIn("Spark", s)
+        self.assertIn("AWS", s)
+
+    def test_no_substring_matches(self):
+        self.assertNotIn("Java", extract_skills("JavaScript only"))
+        self.assertNotIn("Go", extract_skills("go to market"))
+        self.assertIn("C++", extract_skills("Modern C++ and Python"))
+
+    def test_key_skills_ranked_and_generic_dropped(self):
+        ks = key_skills("Python Python Python, SQL, Git, stakeholders", "Data Engineer")
+        self.assertEqual(ks[0], "Python")
+        self.assertNotIn("Git", ks)
+
+
+class TestText(unittest.TestCase):
+    def test_salary(self):
+        self.assertEqual(parse_salary("range $136,000 - $240,000 USD"), (136000, 240000))
+        self.assertEqual(parse_salary("$130K–$170K"), (130000, 170000))
+        self.assertEqual(parse_salary("$148K to $276K"), (148000, 276000))
+        self.assertEqual(parse_salary("$45 - $60 per hour"), (None, None))
+        self.assertEqual(parse_salary("no pay info"), (None, None))
+
+    def test_years(self):
+        self.assertEqual(parse_years("3+ years of experience in ML"), 3)
+        self.assertEqual(parse_years("2-5 years of relevant industry experience"), 2)
+        self.assertEqual(parse_years("founded 25 years ago"), None)
+        self.assertEqual(years_bucket(3), "2-5 yrs")
+        self.assertEqual(years_bucket(None), "")
+
+    def test_greenhouse_double_escaped_html(self):
+        t = html_to_text("&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;/ul&gt;")
+        self.assertIn("Hello & welcome", t)
+        self.assertIn("• Python", t)
+
+    def test_workday_posted(self):
+        now = datetime(2026, 12, 9, tzinfo=timezone.utc)
+        self.assertTrue(workday_posted("Posted Today", now).startswith("2026-12-09"))
+        self.assertTrue(workday_posted("Posted Yesterday", now).startswith("2026-12-08"))
+        self.assertTrue(workday_posted("Posted 30+ Days Ago", now).startswith("2026-11-09"))
+
+
+class TestFilters(unittest.TestCase):
+    F = {"exclude_clearance": True, "exclude_citizenship": True, "salary_floor": 110000, "max_years_required": 6}
+
+    def job(self, desc, **kw):
+        return Job(source="t", native_id="1", company="c", title=kw.pop("title", "ML Engineer"), url="u", description=desc, **kw)
+
+    def test_clearance_and_citizenship(self):
+        for d in ("Must have an active Secret clearance.", "Ability to obtain and maintain a security clearance",
+                  "TS/SCI with polygraph", "Must be a U.S. citizen.", "This role is subject to ITAR."):
+            self.assertIsNotNone(hard_filter(self.job(d), self.F), d)
+
+    def test_eeo_boilerplate_is_not_filtered(self):
+        eeo = ("We do not discriminate on the basis of race, religion, citizenship status, national origin "
+               "or any other characteristic protected by law. Clearance of obstacles is part of the job.")
+        self.assertIsNone(hard_filter(self.job(eeo), self.F))
+
+    def test_salary_floor_and_years(self):
+        self.assertIn("salary", hard_filter(self.job("x", salary_min=80000, salary_max=95000), self.F))
+        self.assertIsNone(hard_filter(self.job("x", salary_min=100000, salary_max=140000), self.F))
+        self.assertIsNone(hard_filter(self.job("x"), self.F))  # unknown salary kept by default
+        self.assertIn("salary", hard_filter(self.job("x"), {**self.F, "unknown_salary": "exclude"}))
+        self.assertIn("experience", hard_filter(self.job("x", years=8), self.F))
+
+    def test_sponsorship(self):
+        self.assertIs(sponsorship("We are unable to sponsor visas for this role."), False)
+        self.assertIs(sponsorship("Candidates must be authorized to work without sponsorship."), False)
+        self.assertIs(sponsorship("We will not be able to provide visa sponsorship."), False)
+        self.assertIs(sponsorship("Visa sponsorship is available."), True)
+        self.assertIsNone(sponsorship("Great benefits."))
+
+    def test_title_filter(self):
+        ok = title_filter({"include": [r"\bdata\b", r"\bML\b"], "exclude": [r"\bintern\b", r"\bmanager\b"]})
+        self.assertTrue(ok("Senior Data Engineer"))
+        self.assertTrue(ok("ML Platform Engineer"))
+        self.assertFalse(ok("Data Science Intern"))
+        self.assertFalse(ok("Engineering Manager, Data"))
+        self.assertFalse(ok("Account Executive"))
+
+
+def mini_profile(**kw):
+    tracks = [Track("DATA_ENG", "Data", "Data", {"Python", "SQL"}, {"Python", "SQL"}),
+              Track("AGENT_AI", "AI", "AI", {"Python", "RAG", "LLM", "LangChain"}, {"RAG", "LLM", "LangChain"})]
+    base = dict(raw={}, tracks=tracks, all_skills=set(), preferred=["stripe"], levels={"junior", "mid", "senior", "staff"},
+                needs_sponsorship_later=True, years=5)
+    base.update(kw)
+    return Profile(**base)
+
+
+class TestScoring(unittest.TestCase):
+    def job(self, **kw):
+        d = dict(source="t", native_id="1", company="c", title="AI Engineer", url="u",
+                 description="Python, RAG, LLMs, LangChain, Kubernetes")
+        d.update(kw)
+        return Job(**d)
+
+    def test_best_track(self):
+        job = self.job()
+        score_job(job, mini_profile())
+        self.assertEqual(job.best_resume, "AI")
+        self.assertEqual(job.score, 80)
+        self.assertEqual(job.missing, ["Kubernetes"])
+        self.assertEqual(job.scores["Data"], 20)
+
+    def test_priority_rewards_preferred_and_punishes_no_sponsorship(self):
+        a, b, c = self.job(company="Stripe"), self.job(), self.job(sponsors=False)
+        for j in (a, b, c):
+            score_job(j, mini_profile())
+        self.assertGreater(a.priority, b.priority)
+        self.assertGreater(b.priority, c.priority)
+        self.assertTrue(a.preferred)
+
+    def test_level_outside_targets_ranks_lower(self):
+        a, b = self.job(title="Senior AI Engineer"), self.job(title="Principal AI Engineer")
+        for j in (a, b):
+            score_job(j, mini_profile())
+        self.assertEqual((a.level, b.level), ("senior", "principal"))
+        self.assertLess(b.priority, a.priority)
+
+    def test_seniority(self):
+        for t, lvl in [("Software Engineer II", "mid"), ("Software Engineer I", "junior"), ("SDE III", "senior"),
+                       ("Staff Engineer, Platform", "staff"), ("New Grad Backend Engineer", "junior"),
+                       ("Backend Engineer", "mid"), ("Sr. Data Engineer", "senior")]:
+            self.assertEqual(seniority(t), lvl, t)
+
+    def test_job_without_skills(self):
+        job = self.job(title="Something", description="nothing here")
+        score_job(job, mini_profile())
+        self.assertEqual(job.score, 0)
+        self.assertIsNone(job.best_resume)
+
+    def test_real_profile_picks_sensible_tracks(self):
+        prof = load_profile(ROOT / "profile.yaml")
+        cases = {
+            "Distributed Systems Engineer": "Kafka, event-driven microservices, gRPC, exactly-once, Java, distributed systems",
+            "Data Engineer": "Spark, Airflow, ETL pipelines, Flink, data modeling, SQL, Python",
+            "AI Engineer": "LLMs, RAG, LangGraph, LangChain, vector databases, evals, Python",
+            "Full Stack Engineer": "React, TypeScript, Node.js, REST APIs, Java",
+        }
+        want = {"Distributed Systems Engineer": "Dist", "Data Engineer": "Data", "AI Engineer": "AI", "Full Stack Engineer": "FullStack"}
+        for title, desc in cases.items():
+            j = self.job(title=title, description=desc)
+            score_job(j, prof)
+            self.assertEqual(j.best_resume, want[title], (title, j.scores))
+            self.assertGreaterEqual(j.score, 70, (title, j.scores))
+
+
+class TestPersonal(unittest.TestCase):
+    def test_us_only(self):
+        for loc in ("San Francisco, CA", "Remote - US", "US, WA, Seattle", "Remote", "Bengaluru, India; New York, NY"):
+            self.assertTrue(is_us(loc), loc)
+        for loc in ("London, UK", "Dublin, Ireland", "Remote - Canada", "Toronto, ON", "Bangalore, KA, IND"):
+            self.assertFalse(is_us(loc), loc)
+
+    def test_tailor_reorders_but_never_invents(self):
+        raw = load_profile(ROOT / "profile.yaml").raw
+        t = tailor(raw, "DISTRIBUTED", ["Redis", "Observability"])
+        orig = next(x for x in raw["tracks"] if x["id"] == "DISTRIBUTED")
+        self.assertEqual(sorted(t["bullets"]["freddie_mac"]), sorted(orig["bullets"]["freddie_mac"]))
+        self.assertTrue(any(k in t["bullets"]["freddie_mac"][0] for k in ("Redis", "Prometheus", "Jaeger")))
+        self.assertEqual(sorted(t["skills_line"].split(" | ")), sorted(g.strip() for g in orig["skills_line"].split("|")))
+
+    def test_build_docx_and_tracker(self):
+        try:
+            import docx  # noqa: F401
+            import openpyxl  # noqa: F401
+        except ImportError:
+            self.skipTest("python-docx / openpyxl not installed")
+        from radar.resume import build_docx
+        from radar.tracker import append
+        with tempfile.TemporaryDirectory() as d:
+            raw = load_profile(ROOT / "profile.yaml").raw
+            out = build_docx(raw, {"name": "Test Name", "line1": "x"}, "AGENT_AI", ["RAG", "LangGraph"], Path(d) / "r.docx")
+            self.assertGreater(out.stat().st_size, 5000)
+            job = {"company": "Acme", "title": "AI Engineer", "url": "https://x/1", "matched": ["RAG"], "score": 90, "best_resume": "AI"}
+            self.assertTrue(append(Path(d) / "t.xlsx", job))
+            self.assertFalse(append(Path(d) / "t.xlsx", job))  # no duplicate rows
+
+    def test_seed_applied(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(Path(d))
+            st.upsert({"id": "greenhouse:robinhood:7263592", "url": "https://job-boards.greenhouse.io/robinhood/jobs/7263592"}, "now")
+            st.upsert({"id": "x:y:1", "url": "https://other/1"}, "now")
+            self.assertEqual(st.seed_applied([{"match": "greenhouse.io/robinhood/jobs/7263592", "date": "2026-04-09"}]), 1)
+            self.assertEqual(st.jobs["greenhouse:robinhood:7263592"]["applied_at"], "2026-04-09")
+            self.assertIsNone(st.jobs["x:y:1"]["applied_at"])
+
+
+class TestSources(unittest.TestCase):
+    ctx = {"cutoff": None, "title_ok": lambda t: True}
+
+    def test_greenhouse(self):
+        jobs = greenhouse.fetch({"board": "acme", "name": "Acme"}, FakeHttp(), self.ctx)
+        j = jobs[0]
+        self.assertEqual((j.id, j.salary_min, j.salary_max, j.workplace), ("greenhouse:acme:111", 136000, 240000, "hybrid"))
+        self.assertIn("RAG", key_skills(j.description))
+
+    def test_lever(self):
+        jobs = lever.fetch({"company": "beta", "name": "Beta"}, FakeHttp(), self.ctx)
+        self.assertEqual(jobs[0].workplace, "remote")
+        self.assertEqual(jobs[0].salary_max, 170000)
+        self.assertIn("LangChain", jobs[0].description)  # lists are included
+        self.assertEqual(jobs[1].salary_max, 95000)      # parsed from text
+
+    def test_ashby(self):
+        jobs = ashby.fetch({"org": "gamma", "name": "Gamma"}, FakeHttp(), self.ctx)
+        self.assertEqual(len(jobs), 2)  # unlisted job dropped
+        self.assertEqual((jobs[0].workplace, jobs[0].salary_min), ("hybrid", 130000))
+        self.assertEqual(jobs[1].workplace, "remote")
+
+    def test_workday_skips_stale_postings(self):
+        http = FakeHttp()
+        ctx = {"cutoff": datetime.now(timezone.utc) - timedelta(hours=24), "title_ok": lambda t: True}
+        jobs = workday.fetch({"name": "NVIDIA", "url": "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite"}, http, ctx)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].native_id, "JR1")
+        self.assertEqual((jobs[0].salary_min, jobs[0].workplace), (148000, "hybrid"))
+        self.assertIn("https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs", http.calls)
+
+    def test_smartrecruiters(self):
+        jobs = smartrecruiters.fetch({"company": "Delta"}, FakeHttp(), self.ctx)
+        self.assertEqual((jobs[0].company, jobs[0].location), ("Delta Co", "Chicago, IL, US"))
+        self.assertIn("Kafka", jobs[0].description)
+
+    def test_apify(self):
+        with mock.patch.dict(os.environ, {"APIFY_TOKEN": "x"}):
+            jobs = apify.fetch({"actor": "a~b"}, FakeHttp(), self.ctx)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual((jobs[0].company, jobs[0].salary_max, jobs[0].workplace), ("Epsilon", 190000, "remote"))
+
+    def test_amazon(self):
+        jobs = amazon.fetch({"query": "sde", "max_pages": 1}, FakeHttp(), self.ctx)
+        j = jobs[0]
+        self.assertEqual((j.source, j.native_id, j.salary_min), ("amazon", "2851234", 129300))
+        self.assertTrue(j.posted_at.startswith("2026-12-08"))
+        self.assertTrue(j.url.startswith("https://www.amazon.jobs/en/jobs/2851234"))
+
+    def test_is_recent(self):
+        ctx = {"cutoff": datetime.now(timezone.utc) - timedelta(hours=24)}
+        self.assertTrue(is_recent(datetime.now(timezone.utc).isoformat(), ctx))
+        self.assertFalse(is_recent("2020-01-01T00:00:00Z", ctx))
+        self.assertTrue(is_recent(None, ctx))
+
+
+class TestPipeline(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        cfg = pipeline.load_config(ROOT / "config.yaml")
+        cfg["run"] = {"lookback_hours": 0, "workers": 2}
+        cfg["sources"] = {
+            "greenhouse": [{"board": "acme", "name": "Acme"}], "lever": [{"company": "beta", "name": "Beta"}],
+            "ashby": [{"org": "gamma", "name": "Gamma"}],
+            "workday": [{"name": "NVIDIA", "url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite"}],
+            "amazon": [{"query": "sde", "max_pages": 1}],
+        }
+        cfg["already_applied"] = [{"match": "greenhouse.io/acme/jobs/111", "date": "2026-04-09"}]
+        cfg["output"] = {"data_dir": f"{self.tmp.name}/data", "dashboard": f"{self.tmp.name}/index.html"}
+        self.cfg = cfg
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_end_to_end(self):
+        stats = pipeline.run(self.cfg, http=FakeHttp())
+        self.assertEqual(stats["sources_failed"], 0)
+        store = Store(Path(self.tmp.name) / "data")
+        ids = set(store.jobs)
+        self.assertIn("greenhouse:acme:111", ids)
+        self.assertNotIn("greenhouse:acme:113", ids)            # Account Executive: not relevant
+        self.assertIn("clearance", store.jobs["greenhouse:acme:112"]["filtered_reason"])
+        self.assertTrue(store.jobs["amazon:amazon:2850001"]["filtered_reason"].startswith("location"))  # India
+        self.assertIn("amazon:amazon-com-services-llc:2851234", ids)
+        self.assertTrue(store.jobs["greenhouse:acme:111"]["applied_at"])  # seeded from already_applied
+        self.assertIn("citizenship", store.jobs["ashby:gamma:c-2"]["filtered_reason"])
+        self.assertIn("salary", store.jobs["lever:beta:aaa-2"]["filtered_reason"])
+        self.assertFalse(store.jobs["lever:beta:aaa-1"]["sponsors"])
+        good = store.jobs["ashby:gamma:c-1"]
+        self.assertIsNone(good["filtered_reason"])
+        self.assertEqual(good["best_resume"], "AI")
+        self.assertGreaterEqual(good["score"], 70)  # no Bedrock / prompt-engineering on your resumes
+
+        html = (Path(self.tmp.name) / "index.html").read_text()
+        self.assertIn("Agentic AI Engineer", html)
+        self.assertNotIn("/*__DATA__*/null", html)
+
+        # Re-running doesn't duplicate, applied state survives, rescore keeps it.
+        store.set_applied("ashby:gamma:c-1", True)
+        store.save()
+        stats2 = pipeline.run(self.cfg, http=FakeHttp())
+        self.assertEqual(stats2["new"], 0)
+        pipeline.rescore(self.cfg)
+        store = Store(Path(self.tmp.name) / "data")
+        self.assertEqual(len(store.jobs), len(ids))
+        self.assertTrue(store.jobs["ashby:gamma:c-1"]["applied_at"])
+        self.assertEqual(len(store.runs), 2)
+
+    def test_failing_board_does_not_stop_run(self):
+        class Broken(FakeHttp):
+            def get(self, url, **kw):
+                if "lever" in url:
+                    raise ConnectionError("boom")
+                return super().get(url, **kw)
+        stats = pipeline.run(self.cfg, http=Broken())
+        self.assertEqual(stats["sources_failed"], 1)
+        self.assertGreater(stats["relevant"], 0)
+
+    def test_html_escapes_script_breakout(self):
+        from radar.dashboard import html
+        store = Store(Path(self.tmp.name) / "data")
+        store.upsert({"id": "x:y:1", "title": "</script><script>alert(1)</script>", "company": "c", "url": "javascript:alert(1)"}, "2026-12-09")
+        out = html(self.cfg, store, load_profile(ROOT / "profile.yaml"))
+        self.assertNotIn("</script><script>alert(1)", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

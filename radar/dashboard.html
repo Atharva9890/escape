@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Radar</title>
+<style>
+:root{
+  --bg:#0b1020;--panel:#121a30;--card:#131c33;--card2:#16203b;--line:#243150;--line2:#2d3b5f;
+  --text:#e6ebf5;--muted:#8a96b2;--dim:#5d6886;--accent:#5b7cfa;--accent2:#7c93ff;
+  --good:#2fd4a3;--good-bg:rgba(47,212,163,.10);--good-line:rgba(47,212,163,.35);
+  --mid:#f5b942;--low:#f0697a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,Roboto,sans-serif}
+header{background:linear-gradient(100deg,#141d45 0%,#101834 55%,#0e1530 100%);border-bottom:1px solid var(--line);padding:22px 28px 16px}
+h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.2px}
+.sub{margin-top:6px;color:var(--muted);font-size:12px}
+.statsbar{display:flex;gap:22px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--muted)}
+.statsbar b{color:var(--text);font-weight:600}
+.controls{position:sticky;top:0;z-index:5;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 28px;background:rgba(11,16,32,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.controls input[type=search],.controls select{background:var(--panel);border:1px solid var(--line2);color:var(--text);border-radius:7px;padding:7px 10px;font:inherit;font-size:12px}
+.controls input[type=search]{width:210px}
+.controls label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;cursor:pointer;user-select:none}
+.controls input[type=range]{width:120px;accent-color:#ff4f9a}
+.controls input[type=checkbox]{accent-color:var(--accent)}
+.count{margin-left:auto;color:var(--muted);font-size:12px}
+main{padding:20px 28px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card:hover{border-color:var(--line2);background:var(--card2)}
+.card.is-applied{opacity:.62}
+.card.is-filtered{border-style:dashed;opacity:.7}
+.top{display:flex;gap:12px;align-items:flex-start}
+.ring{flex:none;width:44px;height:44px;position:relative}
+.ring svg{transform:rotate(-90deg)}
+.ring span{position:absolute;inset:0;display:grid;place-items:center;font-size:10.5px;font-weight:700;letter-spacing:-.3px}
+.ttl{font-weight:650;font-size:13.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ttl a{color:inherit;text-decoration:none}.ttl a:hover{text-decoration:underline}
+.co{color:var(--muted);font-size:12px;margin-top:3px}
+.pills,.chips{display:flex;flex-wrap:wrap;gap:5px}
+.pill{font-size:10.5px;padding:3px 8px;border-radius:999px;background:#1b2542;color:#a9b4cf;border:1px solid var(--line2);white-space:nowrap}
+.pill.res{background:rgba(91,124,250,.16);border-color:rgba(91,124,250,.45);color:#c5d0ff}
+.pill.warn{background:rgba(240,105,122,.12);border-color:rgba(240,105,122,.4);color:#ffb3bd}
+.pill.ok{background:var(--good-bg);border-color:var(--good-line);color:#9ff0d6}
+.chip{font-size:10.5px;padding:3px 7px;border-radius:5px;border:1px solid var(--line2);color:var(--dim);white-space:nowrap}
+.chip.hit{color:#a6f3da;border-color:var(--good-line);background:var(--good-bg)}
+.sec{font-size:9.5px;letter-spacing:.9px;color:var(--dim);text-transform:uppercase;margin-bottom:6px}
+.fit{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.fit div{text-align:center;padding:4px 2px;border-radius:6px;border:1px solid transparent;font-size:10px;color:var(--muted)}
+.fit div b{display:block;font-size:11px;color:var(--text);font-weight:650}
+.fit div.best{border-color:var(--accent);background:rgba(91,124,250,.12)}
+.reason{font-size:11px;color:#ffb3bd}
+.foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding-top:2px}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:7px;padding:6px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{background:var(--accent2)}
+.btn.ghost{background:transparent;border:1px solid var(--line2);color:#c5d0ff}.btn.ghost:hover{border-color:var(--accent)}
+.star{color:#ffcf5c}
+.applied{color:var(--good);font-size:12px;font-weight:600}
+.link{color:var(--dim);font-size:11px;cursor:pointer;text-decoration:underline;background:none;border:0;padding:0;font-family:inherit}
+.link:hover{color:var(--muted)}
+.spacer{flex:1}
+.more{display:block;margin:22px auto 0;background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:9px 18px;font:inherit;cursor:pointer}
+.empty{color:var(--muted);text-align:center;padding:60px 0}
+@media (max-width:640px){header,main,.controls{padding-left:14px;padding-right:14px}.count{margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="h1">Job Radar</h1>
+  <div class="sub" id="sub"></div>
+  <div class="statsbar" id="stats"></div>
+</header>
+<div class="controls">
+  <input type="search" id="q" placeholder="Search role, company, skill…">
+  <label>min score <input type="range" id="min" min="0" max="100" step="5" value="0"> <span id="minv">0%</span></label>
+  <label><input type="checkbox" id="remote"> Remote only</label>
+  <label title="Hide roles that say they won't sponsor a visa (you'll need H-1B ~2027)"><input type="checkbox" id="sponsor"> Hide no-sponsor</label>
+  <label><input type="checkbox" id="prefOnly"> ★ Preferred only</label>
+  <select id="level"><option value="">Any level</option><option>junior</option><option>mid</option><option>senior</option><option>staff</option></select>
+  <label><input type="checkbox" id="hideApplied"> Hide applied</label>
+  <label title="Show roles removed by clearance / citizenship / salary / location filters"><input type="checkbox" id="showFiltered"> Show filtered out</label>
+  <select id="resume"><option value="">All</option></select>
+  <select id="sort">
+    <option value="pri">Sort: Best for me</option>
+    <option value="score">Sort: Match score</option>
+    <option value="new">Sort: Newest</option>
+    <option value="salary">Sort: Salary</option>
+    <option value="company">Sort: Company</option>
+  </select>
+  <span class="count" id="count"></span>
+</div>
+<main>
+  <div class="grid" id="grid"></div>
+  <button class="more" id="more" hidden>Show more</button>
+</main>
+<script>
+const DATA = /*__DATA__*/null;
+const PAGE = 120;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "#";
+const LS = "radar.state.v1";
+const state = Object.assign({applied:{}, hidden:{}}, JSON.parse(localStorage.getItem(LS) || "{}"));
+const saveLocal = () => localStorage.setItem(LS, JSON.stringify(state));
+const served = location.protocol.startsWith("http");
+let limit = PAGE;
+
+const resumeName = Object.fromEntries(DATA.resumes.map(r => [r.short, r.name]));
+const isApplied = j => j.id in state.applied ? !!state.applied[j.id] : !!j.ap;
+
+function sync(path, body){
+  if (!served) return;
+  fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}).catch(()=>{});
+}
+function setApplied(id, v){ state.applied[id] = v; saveLocal(); sync("api/applied", {id, applied:v}); draw(); }
+function hide(id){ state.hidden[id] = true; saveLocal(); sync("api/dismiss", {id}); draw(); }
+
+function ring(score){
+  const r = 19, c = 2*Math.PI*r, col = score>=80 ? "var(--good)" : score>=60 ? "var(--mid)" : "var(--low)";
+  return `<div class="ring"><svg width="44" height="44"><circle cx="22" cy="22" r="${r}" fill="none" stroke="#243150" stroke-width="4"/>
+  <circle cx="22" cy="22" r="${r}" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c*score/100} ${c}"/></svg>
+  <span>${score}%</span></div>`;
+}
+const WP = {remote:"Remote OK", hybrid:"Hybrid", onsite:"On-site"};
+
+function card(j){
+  const applied = isApplied(j);
+  const chips = [...j.m.map(s => [s,1]), ...j.x.map(s => [s,0])];
+  const shown = chips.slice(0, 7), rest = chips.slice(7);
+  const fit = Object.entries(j.scores).sort((a,b) => b[1]-a[1]);
+  return `<article class="card${applied?" is-applied":""}${j.fr?" is-filtered":""}">
+  <div class="top">${ring(j.score)}<div style="min-width:0">
+    <div class="ttl">${j.pref ? `<span class="star" title="Preferred company">★</span> ` : ""}<a href="${esc(safeUrl(j.u))}" target="_blank" rel="noopener" title="${esc(j.t)}">${esc(j.t)}</a></div>
+    <div class="co">${esc(j.c)} · ${esc(j.sal || "—")}${j.loc ? ` · ${esc(j.loc)}` : ""}</div>
+  </div></div>
+  <div class="pills">
+    ${j.best ? `<span class="pill res">${esc(resumeName[j.best] || j.best)}</span>` : ""}
+    ${j.wp ? `<span class="pill">${WP[j.wp] || esc(j.wp)}</span>` : ""}
+    <span class="pill">${esc(j.lvl)}</span>
+    ${j.yrs ? `<span class="pill">${esc(j.yrs)}</span>` : ""}
+    ${j.sp === false ? `<span class="pill warn" title="Posting says no visa sponsorship: fine on OPT, a problem when you need H-1B">No sponsorship · H-1B risk</span>` : ""}
+    ${j.sp === true ? `<span class="pill ok">Sponsors visas</span>` : ""}
+  </div>
+  <div class="pills"><span class="pill">posted ${esc(j.posted)}</span></div>
+  ${j.fr ? `<div class="reason">Filtered — ${esc(j.fr)}</div>` : ""}
+  <div class="chips">${shown.map(([s,h]) => `<span class="chip${h?" hit":""}">${esc(s)}</span>`).join("")}
+    ${rest.length ? `<span class="chip" title="${esc(rest.map(([s,h]) => (h?"✓ ":"✗ ")+s).join("\n"))}">+${rest.length}</span>` : ""}</div>
+  ${fit.length ? `<div><div class="sec">Resume fit — best highlighted</div><div class="fit">
+    ${fit.map(([k,v]) => `<div class="${k===j.best?"best":""}" title="${esc(resumeName[k]||k)}">${esc(k)}<b>${v}%</b></div>`).join("")}</div></div>` : ""}
+  <div class="foot">
+    ${applied
+      ? `<span class="applied">✓ Applied</span><button class="link" data-undo="${esc(j.id)}">undo</button>`
+      : `<a class="btn" href="${esc(safeUrl(j.u))}" target="_blank" rel="noopener" data-apply="${esc(j.id)}">Apply →</a>`}
+    ${served && j.best ? `<a class="btn ghost" href="api/resume?id=${encodeURIComponent(j.id)}" title="Download your ${esc(resumeName[j.best]||j.best)}, reordered for this job">Resume ↓</a>` : ""}
+    <span class="spacer"></span><button class="link" data-hide="${esc(j.id)}" title="Hide this role">hide</button>
+  </div></article>`;
+}
+
+function filtered(){
+  const q = $("q").value.trim().toLowerCase(), min = +$("min").value, res = $("resume").value;
+  const out = DATA.jobs.filter(j => {
+    if (state.hidden[j.id]) return false;
+    if (j.fr && !$("showFiltered").checked) return false;
+    if (j.score < min) return false;
+    if ($("remote").checked && j.wp !== "remote") return false;
+    if ($("sponsor").checked && j.sp === false) return false;
+    if ($("prefOnly").checked && !j.pref) return false;
+    if ($("level").value && j.lvl !== $("level").value) return false;
+    if ($("hideApplied").checked && isApplied(j)) return false;
+    if (res && j.best !== res) return false;
+    if (q && !(`${j.t} ${j.c} ${j.loc} ${j.m.join(" ")} ${j.x.join(" ")}`.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  const s = $("sort").value;
+  const cmp = {
+    pri: (a,b) => b.pri-a.pri || b.posted.localeCompare(a.posted),
+    score: (a,b) => b.score-a.score || b.posted.localeCompare(a.posted),
+    new: (a,b) => b.posted.localeCompare(a.posted) || b.score-a.score,
+    salary: (a,b) => b.smax-a.smax || b.score-a.score,
+    company: (a,b) => a.c.localeCompare(b.c) || b.score-a.score,
+  }[s];
+  return out.sort(cmp);
+}
+
+function draw(){
+  const list = filtered();
+  $("grid").innerHTML = list.length ? list.slice(0, limit).map(card).join("") : `<div class="empty">No roles match these filters.</div>`;
+  $("more").hidden = list.length <= limit;
+  const visible = DATA.jobs.filter(j => (!j.fr || $("showFiltered").checked) && !state.hidden[j.id]);
+  const appliedN = DATA.jobs.filter(isApplied).length;
+  $("count").textContent = `${list.length} of ${visible.length} roles · ${appliedN} applied`;
+  $("minv").textContent = $("min").value + "%";
+}
+
+function init(){
+  const kept = DATA.jobs.filter(j => !j.fr).length;
+  document.title = DATA.title;
+  $("h1").textContent = DATA.title;
+  $("sub").textContent = `${DATA.headline} · ranked by how well each role fits one of your ${DATA.resumes.length} resumes · ${kept} roles · scored ${DATA.generated}`;
+  const st = DATA.stats, last = st.last;
+  if (st.runs) $("stats").innerHTML = [
+    `Since <b>${esc(st.since)}</b>`, `<b>${st.runs}</b> runs`, `<b>${st.relevant.toLocaleString()}</b> relevant jobs found`,
+    `<b>${st.filtered.toLocaleString()}</b> filtered out`,
+    last ? `Last run: <b>${last.new}</b> new${last.sources_ok ? ` · <b>${last.sources_ok}</b> boards ok` : ""}${last.sources_failed ? ` · <b style="color:var(--low)">${last.sources_failed}</b> failed` : ""}` : ""
+  ].filter(Boolean).join("<span>·</span>");
+  for (const r of DATA.resumes) $("resume").insertAdjacentHTML("beforeend", `<option value="${esc(r.short)}">${esc(r.name)}</option>`);
+  for (const id of ["q","min","remote","sponsor","prefOnly","level","hideApplied","showFiltered","resume","sort"])
+    $(id).addEventListener("input", () => { limit = PAGE; draw(); });
+  $("more").onclick = () => { limit += PAGE; draw(); };
+  $("grid").addEventListener("click", e => {
+    const t = e.target.closest("[data-apply],[data-undo],[data-hide]");
+    if (!t) return;
+    if (t.dataset.apply) setTimeout(() => setApplied(t.dataset.apply, true), 0);  // let the link open first
+    if (t.dataset.undo) setApplied(t.dataset.undo, false);
+    if (t.dataset.hide) hide(t.dataset.hide);
+  });
+  draw();
+}
+init();
+</script>
+</body>
+</html>

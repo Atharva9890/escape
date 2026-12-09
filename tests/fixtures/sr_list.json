@@ -1,0 +1,12 @@
+{
+ "totalFound": 1,
+ "offset": 0,
+ "limit": 100,
+ "content": [
+  {
+   "id": "744",
+   "name": "Data Engineer",
+   "releasedDate": "2026-12-09T19:46:44.363412+00:00"
+  }
+ ]
+}

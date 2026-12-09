@@ -1,0 +1,17 @@
+{
+ "total": 2,
+ "jobPostings": [
+  {
+   "title": "Senior Data Engineer",
+   "externalPath": "/job/US-CA-Santa-Clara/Senior-Data-Scientist_JR1",
+   "locationsText": "US, CA, Santa Clara",
+   "postedOn": "Posted Today"
+  },
+  {
+   "title": "Machine Learning Engineer",
+   "externalPath": "/job/US-Remote/MLE_JR2",
+   "locationsText": "US, Remote",
+   "postedOn": "Posted 30+ Days Ago"
+  }
+ ]
+}

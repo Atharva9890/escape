@@ -1,0 +1,162 @@
+# Career profile: the single source of truth for both scoring and resume generation.
+# The 5 tracks are your 5 tailored resumes. Edit bullets here and both stay in sync.
+# Contact details live in contact.private.yaml (git-ignored).
+
+name: Atharva Kalange
+headline: SWE II @ Freddie Mac · MS CS, Cal State Fullerton
+years_experience: 5
+work_auth:
+  needs_sponsorship_now: false
+  needs_sponsorship_later: true
+  note: STEM OPT now; H-1B needed ~2027
+targets:
+  levels:
+  - junior
+  - mid
+  - senior
+  - staff
+  preferred_companies:
+  - Stripe
+  - Databricks
+  - Anthropic
+  - Confluent
+  - Okta
+  - Apple
+  - Amazon
+  - Google
+  - Meta
+  - Netflix
+  - Microsoft
+  - NVIDIA
+  location: Anywhere in the USA (remote or onsite)
+core_skills:
+- Java
+- Python
+- SQL
+- TypeScript
+- Spring Boot
+- gRPC
+- Microservices
+- Kafka
+- Spark
+- Airflow
+- Flink
+- AWS
+- Docker
+- Kubernetes
+- Terraform
+- React
+- Node.js
+- LangChain
+- RAG
+- Vector Databases
+- PostgreSQL
+- Redis
+- Elasticsearch
+- DynamoDB
+- Observability
+- Distributed Systems
+- Go
+experience:
+- key: freddie_mac
+  title: Software Engineer II
+  company: Freddie Mac
+  dates: 2025 – Present
+  location: Sunnyvale, CA
+- key: mphasis
+  title: Software Engineer
+  company: Mphasis
+  dates: Jun 2020 – Jul 2024
+  location: Pune, India
+projects:
+- Distributed KV Store — Go/Raft consensus, 100K+ ops/sec, linearizable reads, snapshotting
+- Enterprise Workflow Automation Agent — LangGraph multi-agent, Slack/Salesforce/SQL integration, 70% manual-time reduction
+- 1M-Doc RAG Semantic Search — LangChain + FAISS/pgvector, sub-100ms retrieval, RAGAS evaluation framework
+- Real-Time Streaming Analytics — Kafka + Flink, exactly-once, sub-second latency dashboards
+education:
+- - M.S. Computer Science
+  - California State University, Fullerton
+  - Dec 2025
+  - GPA 4.0 / 4.0
+- - B.S. Computer Science
+  - Savitribai Phule Pune University
+  - May 2021
+  - First Class with Distinction
+tracks:
+- id: AGENT_AI
+  short: AI
+  name: Agentic AI / LLM resume
+  use_when: LLM, agent, RAG, LangChain, AI platform, ML infra
+  skills_line: Python, Java, LangChain, LangGraph, RAG, FAISS, pgvector, RAGAS, OpenAI APIs | Apache Kafka, AWS (EKS/Lambda/S3), Docker, Kubernetes | PostgreSQL, Redis, Elasticsearch | Spring Boot, gRPC, React
+  bullets:
+    freddie_mac:
+    - Architected LangGraph-based agentic workflow automating enterprise processes across Slack, Salesforce, and SQL — reduced manual effort 70%
+    - Built production RAG pipelines with FAISS and pgvector over 1M+ documents; achieved sub-100ms semantic search latency
+    - Designed agent evaluation framework using RAGAS; implemented HITL checkpoints and LLMOps observability for agentic systems
+    - Engineered distributed microservices processing $2B+ quarterly financial volume across 45+ services at 99.95% availability
+    - Architected Kafka event-driven pipeline handling 500K+ events/hour with exactly-once semantics and sub-100ms P99 latency
+    mphasis:
+    - Delivered AI-augmented features for Fortune 500 financial and healthcare clients using Java, Spring Boot, and Python
+    - Mentored 4 engineers on backend architecture and API design; drove team's adoption of test-driven development practices
+- id: DISTRIBUTED
+  short: Dist
+  name: Distributed systems resume
+  use_when: Kafka, microservices, event-driven, streaming, high-throughput
+  skills_line: Java, Python, SQL, TypeScript | Apache Kafka, Apache Flink, Spring Boot, gRPC, CQRS, Saga | AWS (EKS/EC2/RDS/S3/Lambda), Docker, Kubernetes, Terraform | PostgreSQL, Redis, Elasticsearch, DynamoDB | Prometheus,
+    Grafana, Jaeger
+  bullets:
+    freddie_mac:
+    - Architected Kafka event-driven pipeline handling 500K+ events/hour with exactly-once semantics and sub-100ms P99 latency
+    - Engineered 45+ microservices processing $2B+ quarterly financial volume at 99.95% availability via CQRS and Saga patterns
+    - Cut API latency 10× (450ms → 45ms) through Redis caching, connection pooling, and query optimization; reduced query time 65%
+    - Reduced MTTR from 4 hrs to 25 min by implementing distributed tracing with Prometheus, Grafana, and Jaeger
+    - Increased deploy velocity 400% and achieved 92% test coverage via GitHub Actions CI/CD pipeline and automated integration testing
+    mphasis:
+    - Built high-availability REST APIs serving Fortune 500 financial clients; led backend migration from monolith to service-oriented architecture
+    - Mentored 4 engineers; drove adoption of event-driven patterns and contract testing across team of 12
+- id: DATA_ENG
+  short: Data
+  name: Data engineering resume
+  use_when: Spark, Airflow, ETL, data pipelines, data platform
+  skills_line: Python, Java, SQL | Apache Spark, Apache Kafka, Apache Flink, Apache Airflow | AWS (EKS/S3/Lambda/Glue), Docker, Kubernetes, Terraform | PostgreSQL, DynamoDB, Elasticsearch, Redis | Prometheus, Grafana, Jaeger
+  bullets:
+    freddie_mac:
+    - Owned 1TB+ daily ETL pipeline using Apache Spark and Airflow on AWS EKS — reduced processing time 65% through partition pruning and broadcast joins
+    - Architected Kafka + Flink real-time analytics system processing 500K+ events/hour with sub-100ms P99 and exactly-once delivery
+    - Designed data models across PostgreSQL, Elasticsearch, and DynamoDB supporting $2B+ quarterly transaction volume
+    - Reduced MTTR from 4 hrs to 25 min through Prometheus/Grafana dashboards and Jaeger distributed tracing on data pipelines
+    - Engineered 45+ microservices at 99.95% availability; implemented CQRS pattern for write-heavy financial data workloads
+    mphasis:
+    - Delivered data integration pipelines for Fortune 500 healthcare and financial clients using Java, Spring Batch, and SQL
+    - Built reporting dashboards and ETL workflows; reduced client reporting cycle from daily to real-time using event streaming
+- id: PLATFORM
+  short: Platform
+  name: Platform / infra resume
+  use_when: Kubernetes, Terraform, SRE, observability, DevOps
+  extra_skills: [SRE, Observability, CI/CD]   # true from your bullets (MTTR, alerting, on-call tooling)
+  skills_line: AWS (EKS/EC2/RDS/S3/Lambda), Docker, Kubernetes, Terraform, Helm | Prometheus, Grafana, Jaeger | GitHub Actions, CI/CD | Apache Kafka, Spring Boot | Python, Java, Bash
+  bullets:
+    freddie_mac:
+    - Managed AWS EKS infrastructure for 45+ microservices at 99.95% availability — provisioned via Terraform, deployed via Helm
+    - Reduced MTTR from 4 hrs to 25 min by building Prometheus/Grafana alerting and Jaeger distributed tracing observability stack
+    - Increased deploy velocity 400% and achieved 92% test coverage through GitHub Actions CI/CD pipeline automation
+    - Cut API latency 10× (450ms → 45ms) via Redis caching, load balancing, and infrastructure-level query optimization
+    - Architected Kafka event pipeline handling 500K+ events/hour on AWS; implemented auto-scaling, dead-letter queues, and replay capability
+    mphasis:
+    - Managed containerized deployments on Azure for Fortune 500 clients; implemented blue-green deployment strategy reducing downtime to zero
+    - Standardized CI/CD pipelines across 3 engineering teams using Jenkins and Docker; cut deployment errors 60%
+- id: FULLSTACK
+  short: FullStack
+  name: Full-stack resume
+  use_when: React, frontend + backend
+  skills_line: Java, Python, JavaScript/TypeScript, SQL | React, Node.js, Spring Boot, REST, gRPC | Apache Kafka, AWS (EKS/EC2/S3/Lambda), Docker, Kubernetes | PostgreSQL, Redis, DynamoDB | LangChain, LangGraph
+  bullets:
+    freddie_mac:
+    - Built React + Spring Boot full-stack applications serving $2B+ quarterly financial volume with 99.95% availability
+    - Developed REST and gRPC APIs across 45+ microservices; implemented OpenAPI specs, rate limiting, and JWT authentication
+    - Cut frontend API latency 10× (450ms → 45ms) via Redis caching and backend query optimization; reduced query time 65%
+    - Architected Kafka event-driven backend handling 500K+ events/hour; integrated with React dashboard for real-time financial monitoring
+    - Achieved 92% test coverage with unit, integration, and E2E tests; increased deploy velocity 400% via GitHub Actions CI/CD
+    mphasis:
+    - Delivered full-stack features for Fortune 500 financial and healthcare clients using React, Java Spring Boot, and Node.js
+    - Led frontend-to-backend architectural migration for 3 client applications; mentored 4 engineers on React component design patterns

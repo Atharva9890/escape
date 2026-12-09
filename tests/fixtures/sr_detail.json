@@ -1,0 +1,25 @@
+{
+ "id": "744",
+ "name": "Data Engineer",
+ "releasedDate": "2026-12-09T19:46:44.363412+00:00",
+ "company": {
+  "name": "Delta Co"
+ },
+ "location": {
+  "city": "Chicago",
+  "region": "IL",
+  "country": "us",
+  "remote": false
+ },
+ "postingUrl": "https://jobs.smartrecruiters.com/Delta/744",
+ "jobAd": {
+  "sections": {
+   "jobDescription": {
+    "text": "<p>Kafka, Spark and Python.</p>"
+   },
+   "qualifications": {
+    "text": "<ul><li>4 years of data engineering experience</li></ul>"
+   }
+  }
+ }
+}

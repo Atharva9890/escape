@@ -1,0 +1,40 @@
+[
+ {
+  "id": "aaa-1",
+  "text": "AI Engineer",
+  "hostedUrl": "https://jobs.lever.co/beta/aaa-1",
+  "createdAt": 1796842004363,
+  "workplaceType": "remote",
+  "categories": {
+   "location": "Remote - US",
+   "commitment": "Full-time"
+  },
+  "descriptionPlain": "Join us to build agentic AI products.",
+  "lists": [
+   {
+    "text": "Requirements",
+    "content": "<li>2+ years of experience with Python and LangChain</li><li>Vector databases such as Pinecone</li>"
+   }
+  ],
+  "additionalPlain": "We are unable to sponsor visas for this role.",
+  "salaryRange": {
+   "min": 130000,
+   "max": 170000,
+   "currency": "USD",
+   "interval": "per-year-salary"
+  }
+ },
+ {
+  "id": "aaa-2",
+  "text": "Data Engineer",
+  "hostedUrl": "https://jobs.lever.co/beta/aaa-2",
+  "createdAt": 1796834804363,
+  "workplaceType": "onsite",
+  "categories": {
+   "location": "Austin, TX"
+  },
+  "descriptionPlain": "Airflow, dbt and Snowflake. Salary $85,000 - $95,000.",
+  "lists": [],
+  "additionalPlain": ""
+ }
+]

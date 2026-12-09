@@ -1,0 +1,119 @@
+# Job Radar settings for Atharva. Your skills, resumes and preferences are in profile.yaml.
+# After editing: python -m radar check (are the boards reachable?) then python -m radar run.
+
+profile: profile.yaml
+
+dashboard:
+  title: Atharva's Job Radar
+
+run:
+  lookback_hours: 24      # only postings from the last N hours (0 = everything currently open)
+  retention_days: 120
+  workers: 10
+
+# Titles worth looking at. Case-insensitive regexes matched against the job title.
+roles:
+  include:
+    - '\bsoftware (development )?engineer\b|\bSDE\b|\bsoftware developer\b|\bmember of technical staff\b|\bMTS\b'
+    - '\bback[- ]?end\b|\bfull[- ]?stack\b|\bplatform\b|\binfrastructure\b|\bdistributed systems?\b|\bsite reliability\b|\bSRE\b'
+    - '\bdata engineer|\bdata platform\b|\bstreaming\b'
+    - '\b(machine learning|ML|AI|LLM|gen ?ai|agentic|applied ai)\b.*\bengineer'
+    - '\bforward[- ]deployed\b'
+  exclude:
+    - '\b(intern|internship|co-?op|apprentice|summer 20\d\d)\b'
+    - '\b(principal|distinguished|fellow|director|vp|head of|manager)\b'
+    - '\b(hardware|embedded|firmware|asic|fpga|silicon|rtl|analog|mechanical|electrical)\b'
+    - '\b(ios|android|mobile)\b'
+    - '\b(sales|solutions|support|qa|sdet|test) engineer\b|\baccount executive\b|\brecruit'
+    - '\bresearch scientist\b'
+
+# US only: anywhere in the US, remote or onsite. Postings outside the US are filtered.
+locations:
+  us_only: true
+
+filters:
+  exclude_clearance: true       # skip roles needing a clearance
+  exclude_citizenship: true     # skip "US citizens only" / ITAR / green-card-only roles
+  salary_floor: 120000          # skip if the listed max salary is below this (USD/yr)
+  unknown_salary: keep
+  max_years_required: 9         # you have ~5 yrs; roles asking for >9 are dropped (6–9 rank lower)
+  require_sponsorship: false    # OPT covers you now; "no sponsorship" roles are kept but ranked lower
+
+scoring:
+  max_skills: 15
+
+# Where "Apply" clicks are also logged (python -m radar serve). Same columns as your tracker skill.
+tracker_xlsx: ~/Claude/Projects/System/Job_Tracker.xlsx
+resumes_dir: ~/Claude/Projects/System/Resumes
+
+# Roles you already applied to outside the dashboard (from your Notion tracker).
+# URL fragments or job ids; matching jobs show as Applied instead of new.
+already_applied:
+  - {match: 'greenhouse.io/robinhood/jobs/7263592', date: 2026-04-09}
+  - {match: 'greenhouse.io/adyen/jobs/7407270', date: 2026-04-09}
+  - {match: 'lever.co/matchgroup/13421342-e8c6-4bc2-86ec-0e7379409cdf', date: 2026-04-09}
+  - {match: '6544435002', date: 2026-04-09}   # Databricks, Senior SWE Backend
+
+# Boards to scan. All use public JSON endpoints. No keys needed except for Apify.
+# Slug = the part of the careers URL after the ATS domain. Run `python -m radar check` to verify.
+sources:
+  greenhouse:
+    # preferred
+    - {board: stripe, name: Stripe}
+    - {board: databricks, name: Databricks}
+    - {board: anthropic, name: Anthropic}
+    - {board: okta, name: Okta}
+    # fintech (your $2B+ payments background)
+    - {board: robinhood, name: Robinhood}
+    - {board: adyen, name: Adyen}
+    - {board: coinbase, name: Coinbase}
+    - {board: brex, name: Brex}
+    - {board: affirm, name: Affirm}
+    - {board: chime, name: Chime}
+    # infra / data / platform
+    - {board: datadog, name: Datadog}
+    - {board: cloudflare, name: Cloudflare}
+    - {board: mongodb, name: MongoDB}
+    - {board: twilio, name: Twilio}
+    - {board: gitlab, name: GitLab}
+    - {board: dropbox, name: Dropbox}
+    - {board: scaleai, name: Scale AI}
+    - {board: nuro, name: Nuro}
+    # consumer at scale
+    - {board: airbnb, name: Airbnb}
+    - {board: lyft, name: Lyft}
+    - {board: pinterest, name: Pinterest}
+    - {board: reddit, name: Reddit}
+    - {board: figma, name: Figma}
+    - {board: discord, name: Discord}
+    - {board: instacart, name: Instacart}
+    - {board: doordashusa, name: DoorDash}
+  lever:
+    - {company: matchgroup, name: Match Group}
+    - {company: palantir, name: Palantir}
+    - {company: plaid, name: Plaid}
+  ashby:
+    - {org: confluent, name: Confluent}
+    - {org: openai, name: OpenAI}
+    - {org: notion, name: Notion}
+    - {org: ramp, name: Ramp}
+    - {org: linear, name: Linear}
+    - {org: cohere, name: Cohere}
+    - {org: replit, name: Replit}
+  workday:
+    - {name: NVIDIA, url: 'https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite', search: 'software engineer'}
+    - {name: Salesforce, url: 'https://salesforce.wd12.myworkdayjobs.com/External_Career_Site', search: 'software engineer'}
+  amazon:
+    - {query: 'software development engineer', max_pages: 3}
+    - {query: 'data engineer', max_pages: 1}
+    - {query: 'machine learning engineer', max_pages: 1}
+  smartrecruiters: []
+  apify: []
+    # Google / Meta / Apple / Microsoft / Netflix have no public job API. To include them,
+    # add an Apify actor here and set APIFY_TOKEN:
+    # - actor: "someuser~google-careers-scraper"
+    #   input: {query: "software engineer", location: "United States"}
+
+output:
+  data_dir: data
+  dashboard: site/index.html

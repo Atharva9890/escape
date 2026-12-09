@@ -1,0 +1,203 @@
+"""Job Radar: finds, filters and ranks new roles against your 5 resume tracks. You still click Apply.
+
+  python -m radar run                 # daily run: fetch last 24h, filter, score, build dashboard
+  python -m radar top [-n 15]         # morning shortlist in the terminal
+  python -m radar serve               # dashboard on http://localhost:8765 (Apply → tracker, Resume ↓ → DOCX)
+  python -m radar resume <job-id>     # tailored 1-page DOCX for one job
+  python -m radar applied <job-id>    # mark applied (--undo to unmark)
+  python -m radar rescore             # re-score stored jobs after editing profile.yaml / config.yaml
+  python -m radar check               # try every configured board once
+  python -m radar demo                # sample dashboard, no network
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from . import pipeline
+from .dashboard import html, render
+from .http import Http
+from .sources import FETCHERS
+from .store import Store
+
+
+def _store(cfg) -> Store:
+    return Store(pipeline.paths(cfg)[0])
+
+
+def _expand(cfg, key, default) -> Path:
+    p = Path(str(cfg.get(key) or default)).expanduser()
+    return p if p.is_absolute() else cfg["_root"] / p
+
+
+def make_resume(cfg, job: dict) -> Path:
+    from .resume import build_docx, load_contact, safe_name
+    profile = pipeline.profile_of(cfg)
+    track = next((t.id for t in profile.tracks if t.short == job.get("best_resume")), profile.tracks[0].id)
+    out = _expand(cfg, "resumes_dir", "out/resumes") / f"{safe_name(profile.raw.get('name', 'Resume'))}_{safe_name(job['company'])}.docx"
+    return build_docx(profile.raw, load_contact(cfg["_root"]), track, job.get("skills", []), out)
+
+
+def log_applied(cfg, job: dict) -> None:
+    if not cfg.get("tracker_xlsx"):
+        return
+    try:
+        from .tracker import append
+        if append(_expand(cfg, "tracker_xlsx", ""), job):
+            print(f"  + tracker: {job['company']} — {job['title']}")
+    except Exception as e:  # noqa: BLE001 — tracker problems must not break the dashboard
+        print(f"  ! tracker not updated: {e}")
+
+
+def cmd_run(cfg, args):
+    stats = pipeline.run(cfg)
+    if stats["sources_ok"] == 0 and stats["sources_failed"]:
+        sys.exit("Every source failed — check network access and board slugs (`python -m radar check`).")
+
+
+def cmd_top(cfg, args):
+    jobs = [j for j in _store(cfg).jobs.values()
+            if not j.get("filtered_reason") and not j.get("applied_at") and not j.get("dismissed")]
+    jobs.sort(key=lambda j: -j.get("priority", 0))
+    for i, j in enumerate(jobs[: args.n], 1):
+        flag = " ★" if j.get("preferred") else ""
+        warn = "  [no sponsorship]" if j.get("sponsors") is False else ""
+        print(f"{i:>2}. {j['score']:>3}%  {j['company']}{flag} — {j['title']}  ({j.get('best_resume')} resume, {j.get('level')}){warn}")
+        print(f"       {j['url']}")
+    if not jobs:
+        print("Nothing new. Run `python -m radar run` first.")
+
+
+def cmd_resume(cfg, args):
+    store = _store(cfg)
+    for jid in args.ids:
+        if jid not in store.jobs:
+            print(f"  ! no job with id {jid}")
+            continue
+        print(f"  ✓ {make_resume(cfg, store.jobs[jid])}")
+
+
+def cmd_rescore(cfg, args):
+    print(f"Re-scored {pipeline.rescore(cfg)} jobs → {pipeline.paths(cfg)[1]}")
+
+
+def cmd_applied(cfg, args):
+    store = _store(cfg)
+    for jid in args.ids:
+        if not store.set_applied(jid, not args.undo):
+            print(f"  ! no job with id {jid}")
+        elif not args.undo:
+            log_applied(cfg, store.jobs[jid])
+    store.save()
+    render(cfg, store, pipeline.profile_of(cfg), pipeline.paths(cfg)[1])
+    print(f"Applied: {sum(1 for j in store.jobs.values() if j.get('applied_at'))}")
+
+
+def cmd_check(cfg, args):
+    ctx = {"cutoff": None, "title_ok": lambda t: False}  # list only; skip detail fetches
+    http = Http(retries=1)
+    bad = 0
+    for ats, e in pipeline._entries(cfg):
+        label = pipeline._label(ats, e)
+        try:
+            n = len(FETCHERS[ats](e, http, ctx))
+            print(f"  ✓ {label}: {n} open postings" if ats in ("greenhouse", "lever", "ashby") else f"  ✓ {label}: reachable")
+        except Exception as ex:  # noqa: BLE001
+            bad += 1
+            print(f"  ✗ {label}: {type(ex).__name__}: {str(ex)[:160]}")
+    print(f"\n{bad} failing board(s): fix or remove them in config.yaml." if bad else "\nAll boards reachable.")
+
+
+def cmd_demo(cfg, args):
+    import shutil
+    from .demo import sample_jobs
+    cfg = dict(cfg)
+    cfg["output"] = {"data_dir": "demo/data", "dashboard": "demo/index.html"}
+    shutil.rmtree(cfg["_root"] / "demo" / "data", ignore_errors=True)
+    pipeline.run(cfg, jobs=sample_jobs(args.n))
+
+
+def cmd_serve(cfg, args):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body: bytes, ctype="text/html; charset=utf-8", extra=None):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            if u.path in ("/", "/index.html"):
+                return self._send(200, html(cfg, _store(cfg), pipeline.profile_of(cfg)).encode())
+            if u.path == "/api/resume":
+                jid = parse_qs(u.query).get("id", [""])[0]
+                job = _store(cfg).jobs.get(jid)
+                if not job:
+                    return self._send(404, b"unknown job", "text/plain")
+                try:
+                    out = make_resume(cfg, job)
+                except Exception as e:  # noqa: BLE001
+                    return self._send(500, f"resume build failed: {e}".encode(), "text/plain")
+                return self._send(200, out.read_bytes(),
+                                  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                  {"Content-Disposition": f'attachment; filename="{out.name}"'})
+            self._send(404, b"not found", "text/plain")
+
+        def do_POST(self):
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                store = _store(cfg)
+                jid = body.get("id")
+                if self.path == "/api/applied":
+                    ok = store.set_applied(jid, bool(body.get("applied")))
+                    if ok and body.get("applied"):
+                        log_applied(cfg, store.jobs[jid])
+                elif self.path == "/api/dismiss" and jid in store.jobs:
+                    store.jobs[jid]["dismissed"], ok = True, True
+                else:
+                    ok = False
+                if ok:
+                    store.save()
+                self._send(200 if ok else 404, json.dumps({"ok": ok}).encode(), "application/json")
+            except (ValueError, KeyError) as e:
+                self._send(400, json.dumps({"error": str(e)}).encode(), "application/json")
+
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), H)
+    print(f"Job Radar → http://localhost:{args.port}  (Ctrl+C to stop)")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="radar", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("-c", "--config", default="config.yaml")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("run").set_defaults(f=cmd_run)
+    t = sub.add_parser("top"); t.add_argument("-n", type=int, default=15); t.set_defaults(f=cmd_top)
+    r = sub.add_parser("resume"); r.add_argument("ids", nargs="+"); r.set_defaults(f=cmd_resume)
+    sub.add_parser("rescore").set_defaults(f=cmd_rescore)
+    sub.add_parser("check").set_defaults(f=cmd_check)
+    s = sub.add_parser("serve"); s.add_argument("--port", type=int, default=8765); s.set_defaults(f=cmd_serve)
+    a = sub.add_parser("applied"); a.add_argument("ids", nargs="+"); a.add_argument("--undo", action="store_true"); a.set_defaults(f=cmd_applied)
+    d = sub.add_parser("demo"); d.add_argument("-n", type=int, default=80); d.set_defaults(f=cmd_demo)
+    args = p.parse_args(argv)
+    cfg_path = Path(args.config)
+    if not cfg_path.exists():
+        sys.exit(f"Config not found: {cfg_path}")
+    args.f(pipeline.load_config(cfg_path), args)
+
+
+if __name__ == "__main__":
+    main()

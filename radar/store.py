@@ -1,0 +1,76 @@
+"""JSON-file storage: data/jobs.json (every job ever seen) and data/runs.json (run log)."""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .text import parse_iso
+
+
+class Store:
+    def __init__(self, data_dir: Path):
+        self.dir = Path(data_dir)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.jobs_path = self.dir / "jobs.json"
+        self.runs_path = self.dir / "runs.json"
+        self.jobs: dict[str, dict] = self._load(self.jobs_path, {})
+        self.runs: list[dict] = self._load(self.runs_path, [])
+
+    @staticmethod
+    def _load(path: Path, default):
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
+        return default
+
+    def upsert(self, job: dict, now: str) -> bool:
+        """Insert or refresh a job. Returns True if it is new."""
+        old = self.jobs.get(job["id"])
+        if old:
+            job["first_seen"] = old.get("first_seen", now)
+            job["applied_at"] = old.get("applied_at")
+            job["dismissed"] = old.get("dismissed", False)
+        else:
+            job["first_seen"] = now
+            job.setdefault("applied_at", None)
+            job.setdefault("dismissed", False)
+        job["last_seen"] = now
+        self.jobs[job["id"]] = job
+        return old is None
+
+    def set_applied(self, job_id: str, applied: bool) -> bool:
+        j = self.jobs.get(job_id)
+        if not j:
+            return False
+        j["applied_at"] = datetime.now(timezone.utc).isoformat() if applied else None
+        return True
+
+    def seed_applied(self, entries: list) -> int:
+        """Mark jobs applied from config `already_applied` (URL fragments or job ids),
+        so roles applied to outside the dashboard aren't shown as new."""
+        n = 0
+        for e in entries or []:
+            frag = (e if isinstance(e, str) else e.get("match", "")).strip().lower()
+            when = None if isinstance(e, str) else str(e.get("date") or "") or None
+            if not frag:
+                continue
+            for j in self.jobs.values():
+                if not j.get("applied_at") and (j["id"].lower() == frag or frag in (j.get("url") or "").lower()):
+                    j["applied_at"] = when or datetime.now(timezone.utc).isoformat()
+                    n += 1
+        return n
+
+    def prune(self, retention_days: int) -> int:
+        """Drop unapplied jobs not seen for retention_days. Applied jobs are kept forever."""
+        cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+        old = [k for k, j in self.jobs.items()
+               if not j.get("applied_at") and (parse_iso(j.get("last_seen")) or cutoff) < cutoff]
+        for k in old:
+            del self.jobs[k]
+        return len(old)
+
+    def save(self) -> None:
+        for path, obj in ((self.jobs_path, self.jobs), (self.runs_path, self.runs)):
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(path)

@@ -1,0 +1,25 @@
+{
+ "hits": 2,
+ "jobs": [
+  {
+   "id_icims": "2851234",
+   "title": "Software Development Engineer II, Payments",
+   "company_name": "Amazon.com Services LLC",
+   "normalized_location": "Seattle, WA, USA",
+   "posted_date": "December 8, 2026",
+   "job_path": "/en/jobs/2851234/software-development-engineer-ii-payments",
+   "description": "<p>Build distributed systems for payments using Java, Kafka and DynamoDB on AWS.</p>",
+   "basic_qualifications": "- 3+ years of non-internship professional software development experience",
+   "preferred_qualifications": "Experience with microservices. Pay range $129,300 - $223,600."
+  },
+  {
+   "id_icims": "2850001",
+   "title": "SDE, Alexa",
+   "company_name": "Amazon",
+   "normalized_location": "Bangalore, KA, IND",
+   "posted_date": "December 1, 2026",
+   "job_path": "/en/jobs/2850001/sde",
+   "description": "Java"
+  }
+ ]
+}

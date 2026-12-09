@@ -1,0 +1,4 @@
+requests>=2.31
+PyYAML>=6.0
+python-docx>=1.1   # tailored resumes
+openpyxl>=3.1      # Job_Tracker.xlsx
