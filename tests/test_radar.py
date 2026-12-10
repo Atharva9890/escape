@@ -165,9 +165,16 @@ class TestScoring(unittest.TestCase):
         job = self.job()
         score_job(job, mini_profile())
         self.assertEqual(job.best_resume, "AI")
-        self.assertEqual(job.score, 80)
+        self.assertEqual(job.score, 70)            # RAG+LLM+LangChain full, Python project-only = half; /5
         self.assertEqual(job.missing, ["Kubernetes"])
         self.assertEqual(job.scores["Data"], 20)
+
+    def test_tracks_differ_by_emphasis(self):
+        prof = load_profile(ROOT / "profile.yaml")
+        job = self.job(title="Senior AI Engineer", description="LLMs, RAG, LangGraph, vector databases, Python, AWS")
+        score_job(job, prof)
+        self.assertEqual(job.best_resume, "AI")
+        self.assertGreater(job.scores["AI"], job.scores["Data"] + 15)
 
     def test_priority_rewards_preferred_and_punishes_no_sponsorship(self):
         a, b, c = self.job(company="Stripe"), self.job(), self.job(sponsors=False)
@@ -336,7 +343,7 @@ class TestPipeline(unittest.TestCase):
         self.assertNotIn("greenhouse:acme:113", ids)            # Account Executive: not relevant
         self.assertIn("clearance", store.jobs["greenhouse:acme:112"]["filtered_reason"])
         self.assertTrue(store.jobs["amazon:amazon:2850001"]["filtered_reason"].startswith("location"))  # India
-        self.assertIn("amazon:amazon-com-services-llc:2851234", ids)
+        self.assertIn("amazon:amazon:2851234", ids)
         self.assertTrue(store.jobs["greenhouse:acme:111"]["applied_at"])  # seeded from already_applied
         self.assertIn("citizenship", store.jobs["ashby:gamma:c-2"]["filtered_reason"])
         self.assertIn("salary", store.jobs["lever:beta:aaa-2"]["filtered_reason"])

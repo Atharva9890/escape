@@ -21,6 +21,17 @@ def _date(s: str):
         return None
 
 
+def _brand(legal: str | None) -> str:
+    """'Amazon.com Services LLC', 'Amazon Development Center U.S., Inc.' → 'Amazon'; keep AWS / Zoox etc."""
+    n = (legal or "").lower()
+    if "web services" in n or n.startswith("aws"):
+        return "AWS"
+    for sub in ("zoox", "audible", "twitch", "ring", "kuiper", "one medical", "whole foods"):
+        if sub in n:
+            return legal
+    return "Amazon"
+
+
 def parse(data: dict) -> list[Job]:
     jobs = []
     for j in data.get("jobs", []):
@@ -29,7 +40,7 @@ def parse(data: dict) -> list[Job]:
         lo, hi = parse_salary(text)
         jobs.append(Job(
             source="amazon", native_id=str(j.get("id_icims") or j.get("id")),
-            company=j.get("company_name") or "Amazon", title=j.get("title", "").strip(),
+            company=_brand(j.get("company_name")), title=j.get("title", "").strip(),
             url="https://www.amazon.jobs" + j.get("job_path", ""), description=text.strip(),
             location=loc, posted_at=_date(j.get("posted_date", "")),
             workplace=detect_workplace(loc, j.get("title", ""), text), salary_min=lo, salary_max=hi,

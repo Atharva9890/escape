@@ -4,6 +4,7 @@
   python -m radar top [-n 15]         # morning shortlist in the terminal
   python -m radar serve               # dashboard on http://localhost:8765 (Apply → tracker, Resume ↓ → DOCX)
   python -m radar resume <job-id>     # tailored 1-page DOCX for one job
+  python -m radar explain <id|url>    # why a job got its score, resume and rank
   python -m radar applied <job-id>    # mark applied (--undo to unmark)
   python -m radar rescore             # re-score stored jobs after editing profile.yaml / config.yaml
   python -m radar check               # try every configured board once
@@ -72,6 +73,33 @@ def cmd_top(cfg, args):
         print("Nothing new. Run `python -m radar run` first.")
 
 
+def cmd_explain(cfg, args):
+    from .models import Job
+    from .scoring import priority_parts, score_job
+    store, profile = _store(cfg), pipeline.profile_of(cfg)
+    for q in args.ids:
+        hits = [d for k, d in store.jobs.items() if q == k or q in (d.get("url") or "")]
+        if not hits:
+            print(f"  ! nothing matches {q}")
+            continue
+        job = Job.from_dict(hits[0])
+        score_job(job, profile, cfg.get("scoring", {}).get("max_skills", 15))
+        need = set(job.skills)
+        print(f"\n{job.company} — {job.title}  [{job.id}]")
+        print(f"  key skills from the posting: {', '.join(job.skills) or '(none found)'}")
+        print("  resume fit:")
+        for t in sorted(profile.tracks, key=lambda t: -job.scores.get(t.short, 0)):
+            mark = "→" if t.short == job.best_resume else " "
+            print(f"   {mark} {t.short:<9} {job.scores.get(t.short, 0):>3}%   has: {', '.join(sorted(need & t.skills)) or '-'}")
+            print(f"     {'':<9}       missing: {', '.join(sorted(need - t.skills)) or '-'}   (own-line emphasis: {len(need & t.focus)})")
+        print("  priority:")
+        for why, pts in priority_parts(job, profile):
+            print(f"     {pts:+6.0f}  {why}")
+        print(f"     = {sum(p for _, p in priority_parts(job, profile)):.0f}")
+        if job.filtered_reason:
+            print(f"  filtered: {job.filtered_reason}")
+
+
 def cmd_resume(cfg, args):
     store = _store(cfg)
     for jid in args.ids:
@@ -105,11 +133,15 @@ def cmd_check(cfg, args):
         label = pipeline._label(ats, e)
         try:
             n = len(FETCHERS[ats](e, http, ctx))
-            print(f"  ✓ {label}: {n} open postings" if ats in ("greenhouse", "lever", "ashby") else f"  ✓ {label}: reachable")
+            if ats in ("greenhouse", "lever", "ashby") and n == 0:
+                bad += 1
+                print(f"  ⚠ {label}: 0 open postings, probably not this ATS (or the wrong slug)")
+            else:
+                print(f"  ✓ {label}: {n} open postings" if ats in ("greenhouse", "lever", "ashby") else f"  ✓ {label}: reachable")
         except Exception as ex:  # noqa: BLE001
             bad += 1
             print(f"  ✗ {label}: {type(ex).__name__}: {str(ex)[:160]}")
-    print(f"\n{bad} failing board(s): fix or remove them in config.yaml." if bad else "\nAll boards reachable.")
+    print(f"\n{bad} board(s) to fix or remove in config.yaml." if bad else "\nAll boards reachable.")
 
 
 def cmd_demo(cfg, args):
@@ -186,6 +218,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run").set_defaults(f=cmd_run)
     t = sub.add_parser("top"); t.add_argument("-n", type=int, default=15); t.set_defaults(f=cmd_top)
+    x = sub.add_parser("explain", help="why a job got its score / resume (id or URL fragment)"); x.add_argument("ids", nargs="+"); x.set_defaults(f=cmd_explain)
     r = sub.add_parser("resume"); r.add_argument("ids", nargs="+"); r.set_defaults(f=cmd_resume)
     sub.add_parser("rescore").set_defaults(f=cmd_rescore)
     sub.add_parser("check").set_defaults(f=cmd_check)

@@ -52,7 +52,7 @@ TAXONOMY: dict[str, list[str]] = {
     "Vertex AI": [r"vertex ai"],
     "AI/ML Algorithms": [r"ml algorithms", r"machine learning algorithms", r"ai/ml algorithms"],
     # GenAI
-    "LLM": [r"=LLMs?", r"large language models?", r"foundation models?"],
+    "LLM": [r"=LLMs?", r"=LLMOps", r"large language models?", r"foundation models?"],
     "Generative AI": [r"generative ai", r"gen ?ai"],
     "RAG": [r"=RAG", r"retrieval[- ]augmented(?: generation)?"],
     "Prompt Engineering": [r"prompt engineering", r"prompt design", r"prompting"],
@@ -173,6 +173,8 @@ def extract_skills(text: str, include_generic: bool = True) -> dict[str, int]:
         found["Spark"] = found.get("Spark", 0) + found["PySpark"]
     if "AWS Lambda" in found or "AWS Bedrock" in found or "SageMaker" in found:
         found.setdefault("AWS", 1)
+    if found.keys() & {"RAG", "LangChain", "LangGraph", "Prompt Engineering", "Fine-tuning"}:
+        found.setdefault("LLM", 1)
     if "LangGraph" in found:
         found.setdefault("AI Agents", 1)
     if "FAISS" in found:

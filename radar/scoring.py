@@ -1,6 +1,7 @@
 """Scoring against Atharva's 5 resume tracks.
 
-match    = % of the job's key skills present in a track (best track wins)
+match    = % of the job's key skills on a track's resume (best track wins); skills that only
+           appear in the shared projects count half, so tracks differ by what they emphasise
 priority = match, adjusted for what matters in this search:
            preferred company, sponsorship stance (H-1B needed ~2027), level fit, freshness
 """
@@ -81,6 +82,17 @@ def is_preferred(company: str, profile: Profile) -> bool:
     return any(p == c or p in c.split() or c.startswith(p) for p in profile.preferred)
 
 
+PROJECT_ONLY_WEIGHT = 0.5  # a skill shown only in the shared projects counts half
+
+
+def track_score(need: set[str], t: Track) -> int:
+    """% of the job's key skills on this resume: full credit if the resume's own skills line or
+    bullets show it, half credit if only a project does."""
+    own = len(need & t.focus)
+    proj = len(need & (t.skills - t.focus))
+    return round(100 * (own + PROJECT_ONLY_WEIGHT * proj) / len(need))
+
+
 def score_job(job: Job, profile: Profile, max_skills: int = 15) -> None:
     job.skills = key_skills(job.description, job.title, limit=max_skills)
     job.level = seniority(job.title)
@@ -89,7 +101,7 @@ def score_job(job: Job, profile: Profile, max_skills: int = 15) -> None:
         job.score, job.best_resume, job.matched, job.missing = 0, None, [], []
     else:
         need = set(job.skills)
-        job.scores = {t.short: round(100 * len(need & t.skills) / len(need)) for t in profile.tracks}
+        job.scores = {t.short: track_score(need, t) for t in profile.tracks}
         # Ties go to the resume whose own skills line / bullets cover more of the job.
         best = max(profile.tracks, key=lambda t: (job.scores[t.short], len(need & t.focus)))
         job.best_resume, job.score = best.short, job.scores[best.short]
@@ -99,19 +111,24 @@ def score_job(job: Job, profile: Profile, max_skills: int = 15) -> None:
     job.priority = priority(job, profile)
 
 
-def priority(job: Job, profile: Profile, now: datetime | None = None) -> float:
-    p = float(job.score)
+def priority_parts(job: Job, profile: Profile, now: datetime | None = None) -> list[tuple[str, float]]:
+    """(reason, points) that make up the priority score, for `radar explain` and the dashboard."""
+    parts: list[tuple[str, float]] = [(f"match ({job.best_resume} resume)", float(job.score))]
     if job.preferred:
-        p += 10
-    if profile.needs_sponsorship_later:
-        p += {True: 4, False: -12, None: 0}[job.sponsors]
+        parts.append(("preferred company", 10))
+    if profile.needs_sponsorship_later and job.sponsors is not None:
+        parts.append(("says it sponsors visas", 4) if job.sponsors else ("says no visa sponsorship (H-1B ~2027)", -12))
     if job.level not in profile.levels:
-        p -= 15
+        parts.append((f"level '{job.level}' outside your targets", -15))
     if job.years is not None and job.years > profile.years + 2:
-        p -= 8
+        parts.append((f"asks {job.years}+ yrs (you have ~{profile.years})", -8))
     posted = parse_iso(job.posted_at)
     if posted and ((now or datetime.now(timezone.utc)) - posted).total_seconds() < 12 * 3600:
-        p += 3  # apply early
+        parts.append(("posted < 12 h ago", 3))
     if len(job.skills) < 3:
-        p -= 10  # too little signal in the description to trust the match
-    return round(p, 1)
+        parts.append(("few skills in description, low confidence", -10))
+    return parts
+
+
+def priority(job: Job, profile: Profile, now: datetime | None = None) -> float:
+    return round(sum(v for _, v in priority_parts(job, profile, now)), 1)

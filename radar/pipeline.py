@@ -60,7 +60,7 @@ def _entries(cfg: dict):
 def _label(ats, e) -> str:
     if isinstance(e, str):
         return f"{ats}:{e}"
-    return f"{ats}:{e.get('name') or e.get('board') or e.get('company') or e.get('org') or e.get('actor') or e.get('url')}"
+    return f"{ats}:{e.get('name') or e.get('board') or e.get('company') or e.get('org') or e.get('query') or e.get('actor') or e.get('url')}"
 
 
 def fetch_all(cfg: dict, ctx: dict, http: Http | None = None) -> tuple[list[Job], list[str], int]:
@@ -143,7 +143,10 @@ def rescore(cfg: dict) -> int:
     store = Store(data_dir)
     profile = profile_of(cfg)
     loc_ok = location_filter(cfg.get("locations", {}))
+    from .sources.amazon import _brand
     for jid, d in store.jobs.items():
+        if d.get("source") == "amazon":
+            d["company"] = _brand(d.get("company"))  # ids keep their old slug; harmless
         job = evaluate(Job.from_dict(d), cfg, profile, loc_ok)
         d.update({k: v for k, v in job.to_dict().items() if k != "id"})
     store.seed_applied(cfg.get("already_applied", []))

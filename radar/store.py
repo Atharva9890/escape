@@ -24,8 +24,14 @@ class Store:
         return default
 
     def upsert(self, job: dict, now: str) -> bool:
-        """Insert or refresh a job. Returns True if it is new."""
+        """Insert or refresh a job. Returns True if it is new.
+        A stored job with the same URL under a different id (renamed company, board moved)
+        is merged into this one, keeping its applied / first-seen state."""
         old = self.jobs.get(job["id"])
+        if not old and job.get("url"):
+            dup = next((k for k, j in self.jobs.items() if j.get("url") == job["url"]), None)
+            if dup:
+                old = self.jobs.pop(dup)
         if old:
             job["first_seen"] = old.get("first_seen", now)
             job["applied_at"] = old.get("applied_at")

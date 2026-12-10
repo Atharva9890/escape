@@ -89,11 +89,12 @@ sources:
     - {board: instacart, name: Instacart}
     - {board: doordashusa, name: DoorDash}
   lever:
+    # Plaid isn't on Lever (404); add it once you know which ATS its careers page uses.
     - {company: matchgroup, name: Match Group}
     - {company: palantir, name: Palantir}
-    - {company: plaid, name: Plaid}
   ashby:
-    - {org: confluent, name: Confluent}
+    # Confluent isn't on Ashby (0 postings). Open its careers page, click a job, and send me the URL
+    # so it can go under the right ATS.
     - {org: openai, name: OpenAI}
     - {org: notion, name: Notion}
     - {org: ramp, name: Ramp}
