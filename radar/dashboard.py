@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -32,16 +33,32 @@ def _slim(j: dict) -> dict:
     }
 
 
+def _public(j: dict) -> dict:
+    """Web build: keep what you need to act, drop private history (interview notes, old application dates)."""
+    j = dict(j)
+    if j.get("warm"):
+        j["warm"] = "warm lead"
+    j["before"] = None
+    if (j.get("fr") or "").startswith("already applied"):
+        j["fr"] = "already applied to this company"
+    return j
+
+
 def payload(cfg: dict, store: Store, profile: Profile) -> dict:
     runs = store.runs
+    public = bool(os.environ.get("RADAR_PUBLIC") or cfg.get("dashboard", {}).get("public"))
+    jobs = sorted((_slim(j) for j in store.jobs.values()
+                   if not j.get("dismissed") and (j.get("applied_at") or is_open(j, store))),
+                  key=lambda j: -j["pri"])
+    if public:
+        jobs = [_public(j) for j in jobs]
     return {
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "title": cfg.get("dashboard", {}).get("title", "Job Radar"),
         "headline": profile.raw.get("headline", ""),
         "resumes": [{"name": t.name, "short": t.short, "id": t.id} for t in profile.tracks],
-        "jobs": sorted((_slim(j) for j in store.jobs.values()
-                        if not j.get("dismissed") and (j.get("applied_at") or is_open(j, store))),
-                       key=lambda j: -j["pri"]),
+        "jobs": jobs,
+        "public": public,
         "applied_companies": len(store.companies),
         "stats": {
             "since": runs[0]["at"][:10] if runs else None,

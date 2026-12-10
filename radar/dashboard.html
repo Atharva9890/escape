@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Job Radar</title>
 <style>
 :root{
@@ -150,7 +151,7 @@ function card(j){
     ${j.yrs ? `<span class="pill">${esc(j.yrs)}</span>` : ""}
     ${j.sp === false ? `<span class="pill warn" title="Posting says no visa sponsorship: fine on OPT, a problem when you need H-1B">No sponsorship · H-1B risk</span>` : ""}
     ${j.sp === true ? `<span class="pill ok">Sponsors visas</span>` : ""}
-    ${j.warm ? `<span class="pill hot" title="${esc(j.warm)}">🔥 Warm: you've interviewed here</span>` : ""}
+    ${j.warm ? `<span class="pill hot" title="${esc(j.warm)}">🔥 Warm lead</span>` : ""}
     ${j.before ? `<span class="pill" title="Applied here ${esc(j.before)}; this is a different role">applied ${esc(j.before.slice(0,7))}</span>` : ""}
   </div>
   <div class="pills"><span class="pill">posted ${esc(j.posted)}</span></div>

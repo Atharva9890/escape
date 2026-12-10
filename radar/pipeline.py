@@ -2,6 +2,7 @@
 -> score -> store -> dashboard + queue exports."""
 from __future__ import annotations
 
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
@@ -224,6 +225,7 @@ def sync_gmail(cfg: dict, store: Store) -> int:
     """Pull new application emails from Gmail into the applied-companies list. Never fatal."""
     from .gmail import fetch_applied
     g = dict(cfg.get("gmail", {}))
+    g["address"] = g.get("address") or os.environ.get("GMAIL_ADDRESS")
     if not g.get("address"):
         from .resume import load_contact
         g["address"] = load_contact(cfg["_root"]).get("gmail_address")
