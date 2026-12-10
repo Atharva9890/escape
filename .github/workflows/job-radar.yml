@@ -1,0 +1,90 @@
+name: Job Radar daily scan
+
+# Scans every board daily and publishes the dashboard to GitHub Pages.
+# Repo secrets (Settings → Secrets and variables → Actions), all optional:
+#   GMAIL_ADDRESS, GMAIL_APP_PASSWORD  - learn which companies you've applied to / interviewed with
+#   RADAR_HISTORY_YAML                 - contents of history.private.yaml (warm companies)
+#   APIFY_TOKEN                        - LinkedIn/Indeed via Apify
+on:
+  schedule:
+    - cron: "0 15 * * *"   # 15:00 UTC = 7 AM Pacific (PST)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: job-radar
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+
+      # Job history (data/) lives in the Actions cache, not in git.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: radar-data-${{ github.run_id }}
+          restore-keys: radar-data-
+
+      - name: Write private history from secret
+        env:
+          HISTORY: ${{ secrets.RADAR_HISTORY_YAML }}
+        run: if [ -n "$HISTORY" ]; then printf '%s\n' "$HISTORY" > history.private.yaml; fi
+
+      - name: Discover new company boards (weekly, Mondays)
+        run: |
+          if [ ! -f boards/discovered.yaml ] || [ "$(date -u +%u)" = "1" ]; then
+            python -m radar discover || echo "discover failed; continuing"
+          fi
+
+      - run: python -m radar run
+        env:
+          RADAR_PUBLIC: "1"
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: data
+          key: radar-data-${{ github.run_id }}
+
+      - name: Build Pages site (dashboard only; CSVs and applied list stay private)
+        run: mkdir -p _pages && cp site/index.html _pages/index.html && touch _pages/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _pages
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: job-radar-exports
+          path: |
+            site/*.csv
+            site/*.json
+            site/applied_companies.txt
+          retention-days: 14
+
+  deploy:
+    needs: scan
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
