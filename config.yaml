@@ -2,6 +2,7 @@
 # After editing: python -m radar check (are the boards reachable?) then python -m radar run.
 
 profile: profile.yaml
+history: history.private.yaml   # git-ignored: companies where you've interviewed
 
 dashboard:
   title: Atharva's Job Radar
@@ -16,6 +17,9 @@ run:
 one_per_company:
   enabled: true
   until: 2027-01-31
+  block_applied_since: 2026-06-10   # applied in the last ~6 months → hidden. Older applications don't block
+                                    # (a new, strong-fit role there is worth another shot); they rank −5.
+                                    # Companies you've interviewed with (history.private.yaml) are never hidden.
 
 # Learn applied companies from Gmail on every run (confirmation + rejection emails, headers only).
 # Setup: Google Account → Security → App passwords → create one, then on your Mac:
@@ -23,12 +27,13 @@ one_per_company:
 gmail:
   enabled: true
   address: ""               # read from contact.private.yaml (gmail_address) so it stays out of git
-  since: 2026-06-01          # how far back to look on the first sync
+  since: 2025-12-01          # first sync reads your whole search (≈1,100 confirmations)
   self_names: [Atharva]      # so "Atharva, we received…" isn't read as a company
 
 # queue.csv: best role per company not yet applied to, for you or any auto-apply tool
 queue:
-  min_score: 50
+  min_score: 65     # quality over volume: your 2% interview rate says fit matters more than count
+  daily: 25         # today.csv: the top N (warm + fresh + high fit first), each with a referral note
 
 # Extra boards found by `python -m radar discover` (from boards/candidates.yaml)
 discovered_boards: boards/discovered.yaml

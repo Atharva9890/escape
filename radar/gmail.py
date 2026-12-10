@@ -23,7 +23,25 @@ from .companies import company_key
 
 # Gmail search (X-GM-RAW) for application-related mail. Subject terms only: cheap and precise.
 QUERY = ('-in:sent -in:chats (subject:applying OR subject:applied OR subject:application OR '
-         'subject:candidacy OR subject:"your interest")')
+         'subject:candidacy OR subject:"your interest" OR subject:interview OR subject:assessment OR '
+         'subject:"next steps" OR subject:codesignal OR subject:hackerrank OR subject:coderbyte OR subject:"phone screen")')
+
+# Interview / assessment signals → warm company. Prep marketing and mock interviews are not.
+INTERVIEW = re.compile(r"\binterview|phone screen|next steps|schedul|availability|assessment|coding challenge|"
+                       r"take[- ]home|codesignal|hackerrank|coderbyte|karat|onsite|on-site|meet the team", re.IGNORECASE)
+NOT_INTERVIEW = re.compile(r"mock|practice|prep\b|tips|webinar|course|bootcamp|exponent|interviewing\.io|"
+                           r"leetcode|newsletter|ai day|unfortunately|not (?:be )?moving forward", re.IGNORECASE)
+
+
+APPLICATION = re.compile(r"appl(?:y|ying|ied|ication)|candidacy|your interest", re.IGNORECASE)
+
+
+def classify(subject: str) -> str:
+    """'interview' (invite / assessment), 'applied' (confirmation or rejection), or 'skip'."""
+    s = subject or ""
+    if INTERVIEW.search(s) and not NOT_INTERVIEW.search(s):
+        return "interview"
+    return "applied" if APPLICATION.search(s) else "skip"
 
 SKIP_SUBJECT = re.compile(
     r"complete your application|finish your application|continue your application|start your application|"
@@ -47,6 +65,10 @@ SUBJECT_PATTERNS = [
     re.compile(rf"^{_C}\s*(?:\||:|—)\s", re.I),                               # "Wayve | Thanks", "Qualtrics: ..."
     re.compile(rf"^{_C}\s+application (?:received|update)", re.I),           # "Inferact Application Received"
     re.compile(rf"\b(?:update|news) (?:from|on behalf of) {_C}{_END}", re.I),
+    re.compile(rf"\binterview (?:with|at) {_C}{_END}", re.I),                # "Interview with Robinhood"
+    re.compile(rf"\b(?:assessment|challenge|test) (?:for|from) {_C}{_END}", re.I),
+    re.compile(rf"^{_C}\s+(?:interview|assessment|coding challenge|phone screen)\b", re.I),
+    re.compile(rf"\b(?:invitation|invite) (?:from|to interview with) {_C}{_END}", re.I),
 ]
 
 GENERIC_SENDERS = re.compile(
@@ -60,9 +82,15 @@ ATS_DOMAINS = {"greenhouse-mail.io", "greenhouse.io", "ashbyhq.com", "lever.co",
 JOB_BOARD_SENDERS = re.compile(r"linkedin\.com|indeed|ziprecruiter|glassdoor|wellfound|handshake|dice\.com", re.I)
 
 
+VENDORS = re.compile(r"^(your\b|codesignal|hackerrank|coderbyte|karat|hirevue|codility|testgorilla|"
+                     r"greenhouse|ashby|lever|workday|linkedin|indeed|exponent)", re.IGNORECASE)
+
+
 def _clean(c: str, self_names: set[str]) -> str:
     c = re.sub(r"^(?:the|join|team)\s+", "", c.strip(), flags=re.I).strip(" '\"“”‘’-")
-    return "" if not c or c.lower() in self_names or ROLE_WORDS.search(c) or len(c.split()) > 5 else c
+    if not c or c.lower() in self_names or ROLE_WORDS.search(c) or len(c.split()) > 5 or VENDORS.match(c):
+        return ""
+    return c
 
 
 def company_from_sender(sender: str) -> str:
@@ -119,7 +147,7 @@ def app_password(cfg_gmail: dict) -> str | None:
 
 
 def fetch_applied(cfg_gmail: dict, since: str, last_uid: int = 0, self_names: set[str] = frozenset()):
-    """Yield (company_name, iso_date, subject, uid) for application emails newer than last_uid."""
+    """Yield (company_name, iso_date, subject, uid, kind) for application / interview emails newer than last_uid."""
     addr, pw = cfg_gmail.get("address"), app_password(cfg_gmail)
     if not addr or not pw:
         raise RuntimeError("Gmail not configured: set gmail.address in config.yaml and store an app password "
@@ -144,9 +172,10 @@ def fetch_applied(cfg_gmail: dict, since: str, last_uid: int = 0, self_names: se
                     when = email.utils.parsedate_to_datetime(msg["Date"]).astimezone(timezone.utc).date().isoformat()
                 except Exception:  # noqa: BLE001
                     when = datetime.now(timezone.utc).date().isoformat()
-                c = company_from_email(subject, sender, self_names)
+                kind = classify(subject)
+                c = company_from_email(subject, sender, self_names) if kind != "skip" else ""
                 if c and company_key(c):
-                    yield c, when, subject, uid
+                    yield c, when, subject, uid, kind
     finally:
         try:
             M.logout()

@@ -56,6 +56,7 @@ main{padding:20px 28px 40px}
 .btn:hover{background:var(--accent2)}
 .btn.ghost{background:transparent;border:1px solid var(--line2);color:#c5d0ff}.btn.ghost:hover{border-color:var(--accent)}
 .star{color:#ffcf5c}
+.pill.hot{background:rgba(255,140,60,.14);border-color:rgba(255,140,60,.5);color:#ffc59a}
 .applied{color:var(--good);font-size:12px;font-weight:600}
 .link{color:var(--dim);font-size:11px;cursor:pointer;text-decoration:underline;background:none;border:0;padding:0;font-family:inherit}
 .link:hover{color:var(--muted)}
@@ -77,6 +78,7 @@ main{padding:20px 28px 40px}
   <label><input type="checkbox" id="remote"> Remote only</label>
   <label title="Hide roles that say they won't sponsor a visa (you'll need H-1B ~2027)"><input type="checkbox" id="sponsor"> Hide no-sponsor</label>
   <label><input type="checkbox" id="prefOnly"> ★ Preferred only</label>
+  <label title="Companies where you've had interviews or assessments"><input type="checkbox" id="warmOnly"> 🔥 Warm only</label>
   <select id="level"><option value="">Any level</option><option>junior</option><option>mid</option><option>senior</option><option>staff</option></select>
   <label title="Show only the best role at each company"><input type="checkbox" id="perCompany" checked> One per company</label>
   <label><input type="checkbox" id="hideApplied"> Hide applied</label>
@@ -148,6 +150,8 @@ function card(j){
     ${j.yrs ? `<span class="pill">${esc(j.yrs)}</span>` : ""}
     ${j.sp === false ? `<span class="pill warn" title="Posting says no visa sponsorship: fine on OPT, a problem when you need H-1B">No sponsorship · H-1B risk</span>` : ""}
     ${j.sp === true ? `<span class="pill ok">Sponsors visas</span>` : ""}
+    ${j.warm ? `<span class="pill hot" title="${esc(j.warm)}">🔥 Warm: you've interviewed here</span>` : ""}
+    ${j.before ? `<span class="pill" title="Applied here ${esc(j.before)}; this is a different role">applied ${esc(j.before.slice(0,7))}</span>` : ""}
   </div>
   <div class="pills"><span class="pill">posted ${esc(j.posted)}</span></div>
   ${j.fr ? `<div class="reason">Filtered — ${esc(j.fr)}</div>` : ""}
@@ -160,6 +164,7 @@ function card(j){
       ? `<span class="applied">✓ Applied</span><button class="link" data-undo="${esc(j.id)}">undo</button>`
       : `<a class="btn" href="${esc(safeUrl(j.u))}" target="_blank" rel="noopener" data-apply="${esc(j.id)}">Apply →</a>`}
     ${served && j.best ? `<a class="btn ghost" href="api/resume?id=${encodeURIComponent(j.id)}" title="Download your ${esc(resumeName[j.best]||j.best)}, reordered for this job">Resume ↓</a>` : ""}
+    <button class="link" data-note="${esc(j.id)}" title="Copy a short referral request for LinkedIn">copy referral note</button>
     <span class="spacer"></span><button class="link" data-hide="${esc(j.id)}" title="Hide this role">hide</button>
   </div></article>`;
 }
@@ -173,6 +178,7 @@ function filtered(){
     if ($("remote").checked && j.wp !== "remote") return false;
     if ($("sponsor").checked && j.sp === false) return false;
     if ($("prefOnly").checked && !j.pref) return false;
+    if ($("warmOnly").checked && !j.warm) return false;
     if ($("level").value && j.lvl !== $("level").value) return false;
     if ($("hideApplied").checked && isApplied(j)) return false;
     if (res && j.best !== res) return false;
@@ -216,15 +222,17 @@ function init(){
     last ? `Last run: <b>${last.new}</b> new${last.sources_ok ? ` · <b>${last.sources_ok}</b> boards ok` : ""}${last.sources_failed ? ` · <b style="color:var(--low)">${last.sources_failed}</b> failed` : ""}` : ""
   ].filter(Boolean).join("<span>·</span>");
   for (const r of DATA.resumes) $("resume").insertAdjacentHTML("beforeend", `<option value="${esc(r.short)}">${esc(r.name)}</option>`);
-  for (const id of ["q","min","remote","sponsor","prefOnly","level","perCompany","hideApplied","showFiltered","resume","sort"])
+  for (const id of ["q","min","remote","sponsor","prefOnly","warmOnly","level","perCompany","hideApplied","showFiltered","resume","sort"])
     $(id).addEventListener("input", () => { limit = PAGE; draw(); });
   $("more").onclick = () => { limit += PAGE; draw(); };
   $("grid").addEventListener("click", e => {
-    const t = e.target.closest("[data-apply],[data-undo],[data-hide]");
+    const t = e.target.closest("[data-apply],[data-undo],[data-hide],[data-note]");
     if (!t) return;
     if (t.dataset.apply) setTimeout(() => setApplied(t.dataset.apply, true), 0);  // let the link open first
     if (t.dataset.undo) setApplied(t.dataset.undo, false);
     if (t.dataset.hide) hide(t.dataset.hide);
+    if (t.dataset.note) { const j = DATA.jobs.find(x => x.id === t.dataset.note);
+      navigator.clipboard?.writeText(j.note).then(() => { t.textContent = "copied ✓"; setTimeout(() => t.textContent = "copy referral note", 1500); }); }
   });
   draw();
 }

@@ -504,3 +504,68 @@ class TestOnePerCompany(unittest.TestCase):
         r = probe("Acme Labs", ["acmelabs"], H(), title_filter({"include": [r"\bengineer\b"], "exclude": [r"account"]}))
         self.assertEqual((r["ats"], r["slug"], r["relevant"], r["open"]), ("greenhouse", "acmelabs", 1, 2))
         self.assertIsNone(probe("Nope", ["nope"], H(), lambda t: True))
+
+
+class TestFastestPath(unittest.TestCase):
+    _setup = TestOnePerCompany._setup
+    _job = TestOnePerCompany._job
+
+    def test_warm_company_never_blocked_and_ranked_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = self._setup(tmp)
+            cfg["history"] = "nope.yaml"
+            store = Store(Path(tmp) / "data")
+            store.add_company("Robinhood", "2026-11-01", "gmail")
+            store.add_warm("Robinhood", "onsite Aug 2026", "2026-08-01", "history")
+            store.save()
+            pipeline.run(cfg, jobs=[self._job(1, "Robinhood"), self._job(2, "Initech")])
+            st = Store(Path(tmp) / "data")
+            rh, it = st.jobs["t:robinhood:1"], st.jobs["t:initech:2"]
+            self.assertIsNone(rh["filtered_reason"])
+            self.assertIn("onsite", rh["warm"])
+            self.assertGreater(rh["priority"], it["priority"])
+            today = (Path(tmp) / "today.csv").read_text()
+            self.assertLess(today.index("Robinhood"), today.index("Initech"))
+            self.assertIn("referral", today.splitlines()[0])
+
+    def test_old_application_outside_window_does_not_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = self._setup(tmp)
+            cfg["one_per_company"]["block_applied_since"] = "2026-06-10"
+            store = Store(Path(tmp) / "data")
+            store.add_company("Oldco", "2026-02-01", "gmail")
+            store.add_company("Newco", "2026-11-01", "gmail")
+            self.assertIsNone(pipeline.company_block(self._job(1, "Oldco"), cfg, store))
+            self.assertIsNotNone(pipeline.company_block(self._job(2, "Newco"), cfg, store))
+            j = self._job(3, "Oldco")
+            pipeline.annotate(j, cfg, store)
+            self.assertEqual(j.applied_before, "2026-02-01")
+
+    def test_freshness_ranking(self):
+        prof = load_profile(ROOT / "profile.yaml")
+        now = datetime.now(timezone.utc)
+        jobs = []
+        for hours in (2, 48, 24 * 40):
+            j = self._job(hours, "Initech")
+            j.posted_at = (now - timedelta(hours=hours)).isoformat()
+            score_job(j, prof)
+            jobs.append(j.priority)
+        self.assertGreater(jobs[0], jobs[1])
+        self.assertGreater(jobs[1], jobs[2])
+
+    def test_interview_emails_classified(self):
+        from radar.gmail import classify, company_from_email as f
+        self.assertEqual(classify("Interview with Acme - Backend Engineer"), "interview")
+        self.assertEqual(classify("Your CodeSignal assessment for Acme"), "interview")
+        self.assertEqual(f("Your CodeSignal assessment for Acme", "no-reply@codesignal.com"), "Acme")
+        self.assertEqual(classify("Mock interview with Exponent"), "skip")
+        self.assertEqual(classify("HackerRank AI Day is here"), "skip")
+        self.assertEqual(classify("Unfortunately, we won't be moving forward with your application"), "applied")
+        self.assertEqual(classify("Thank you for applying to Acme"), "applied")
+
+    def test_referral_note_fits_linkedin(self):
+        from radar.outreach import note
+        n = note({"title": "Senior Software Engineer, Distributed Storage Infrastructure Platform", "company": "Acme Corporation",
+                  "matched": ["Kafka", "Java", "Distributed Systems"], "best_resume": "Dist"})
+        self.assertLessEqual(len(n), 300)
+        self.assertIn("Acme Corporation", n)

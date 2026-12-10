@@ -123,9 +123,20 @@ def priority_parts(job: Job, profile: Profile, now: datetime | None = None) -> l
         parts.append((f"level '{job.level}' outside your targets", -15))
     if job.years is not None and job.years > profile.years + 2:
         parts.append((f"asks {job.years}+ yrs (you have ~{profile.years})", -8))
+    if job.warm:
+        parts.append((f"warm lead: {job.warm}", 15))
+    if job.applied_before:
+        parts.append((f"you applied here before ({job.applied_before}), new role", -5))
     posted = parse_iso(job.posted_at)
-    if posted and ((now or datetime.now(timezone.utc)) - posted).total_seconds() < 12 * 3600:
-        parts.append(("posted < 12 h ago", 3))
+    if posted:
+        hours = ((now or datetime.now(timezone.utc)) - posted).total_seconds() / 3600
+        # Early applicants get read; month-old postings are often filled or buried.
+        for limit, pts, label in ((24, 12, "posted < 24 h ago"), (72, 6, "posted < 3 days ago"),
+                                  (24 * 14, 0, None), (24 * 30, -4, "posted 2–4 weeks ago"), (1e9, -10, "posted > 30 days ago")):
+            if hours < limit:
+                if label:
+                    parts.append((label, pts))
+                break
     if len(job.skills) < 3:
         parts.append(("few skills in description, low confidence", -10))
     return parts

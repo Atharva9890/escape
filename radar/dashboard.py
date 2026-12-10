@@ -8,6 +8,7 @@ from pathlib import Path
 from .scoring import Profile
 from .companies import company_key
 from .exports import is_open
+from .outreach import note
 from .store import Store
 from .text import fmt_salary, years_bucket
 
@@ -26,6 +27,7 @@ def _slim(j: dict) -> dict:
         "yrs": years_bucket(j.get("years")), "sp": j.get("sponsors"),
         "fr": j.get("filtered_reason"), "ap": j.get("applied_at"), "src": j.get("source"),
         "ck": company_key(j.get("company")),
+        "warm": j.get("warm"), "before": j.get("applied_before"), "note": note(j),
         "lvl": j.get("level", "mid"), "pref": bool(j.get("preferred")), "pri": j.get("priority", j.get("score", 0)),
     }
 

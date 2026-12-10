@@ -4,7 +4,15 @@ A daily job scanner built around **my** profile: a backend / distributed-systems
 (Java, Kafka, Spring Boot, AWS) with data, platform and agentic-AI experience, targeting junior
 to staff SWE roles anywhere in the US.
 
-Goal until the end of January: **as many different companies as possible, each exactly once.**
+Goal: **interviews this month.** A year of data (≈1,100 applications, ≈2% interview rate, half of
+interviews from recruiter inbound) says more volume isn't the lever. Conversion is. So Job Radar ranks for:
+
+- **Warm leads first.** Companies where you've interviewed or done an OA (`history.private.yaml`, plus
+  interview emails Gmail sync detects) are never hidden and get +15.
+- **Freshness.** Applications in the first day get read: < 24 h +12, < 3 days +6, > 30 days −10.
+- **Fit over count.** The queue only takes roles ≥ 65% match. `today.csv` is the top 25, each with a
+  ready-to-send referral note (≤ 300 chars, fits a LinkedIn connection request).
+- **New companies.** Each company once (applied in the last ~6 months → hidden until Jan 31).
 
 Every run it:
 

@@ -68,8 +68,10 @@ def cmd_top(cfg, args):
     from .exports import queue
     jobs = queue(_store(cfg))   # best open role per company you haven't applied to
     for i, j in enumerate(jobs[: args.n], 1):
-        flag = " ★" if j.get("preferred") else ""
+        flag = (" 🔥" if j.get("warm") else "") + (" ★" if j.get("preferred") else "")
         warn = "  [no sponsorship]" if j.get("sponsors") is False else ""
+        posted = (j.get("posted_at") or "")[:10]
+        warn += f"  posted {posted}" if posted else ""
         print(f"{i:>2}. {j['score']:>3}%  {j['company']}{flag} — {j['title']}  ({j.get('best_resume')} resume, {j.get('level')}){warn}")
         print(f"       {j['url']}")
     if not jobs:

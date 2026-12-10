@@ -38,18 +38,32 @@ def profile_of(cfg: dict) -> Profile:
 
 
 def company_block(job: Job, cfg: dict, store: Store | None) -> str | None:
-    """One application per company: once you've applied anywhere at a company, every other role
-    there is hidden until `one_per_company.until`."""
+    """One application per company: a company you applied to on/after `block_applied_since` has all
+    its other roles hidden until `until`. Warm companies (you've interviewed there) are never hidden."""
     rule = cfg.get("one_per_company") or {}
-    if not store or rule.get("enabled", True) is False:
+    if not store or rule.get("enabled", True) is False or job.applied_at:
         return None
     until = str(rule.get("until") or "9999-12-31")
-    if datetime.now(timezone.utc).date().isoformat() > until:
+    if datetime.now(timezone.utc).date().isoformat() > until or store.warm_company(job.company):
         return None
     c = store.applied_company(job.company)
-    if not c or job.applied_at:
+    if not c or c["last"] < str(rule.get("block_applied_since") or "0000"):
         return None
     return f"already applied to {c['name']} ({c['last']}, via {', '.join(c['sources'])}): hidden until {until}"
+
+
+def annotate(job: Job, cfg: dict, store: Store | None) -> None:
+    """Company-level context used for ranking: warm lead, or an application older than the block window."""
+    job.warm = job.applied_before = None
+    if not store:
+        return
+    w = store.warm_company(job.company)
+    if w:
+        job.warm = w.get("note") or "interviewed here"
+    c = store.applied_company(job.company)
+    since = str((cfg.get("one_per_company") or {}).get("block_applied_since") or "0000")
+    if c and c["last"] < since:
+        job.applied_before = c["last"]
 
 
 def evaluate(job: Job, cfg: dict, profile: Profile, loc_ok=None, store: Store | None = None) -> Job:
@@ -63,6 +77,7 @@ def evaluate(job: Job, cfg: dict, profile: Profile, loc_ok=None, store: Store | 
         if not job.base_reason and not loc_ok(job):
             job.base_reason = f"location: {job.location}"
     job.filtered_reason = job.base_reason or company_block(job, cfg, store)
+    annotate(job, cfg, store)
     score_job(job, profile, cfg.get("scoring", {}).get("max_skills", 15))
     return job
 
@@ -132,6 +147,7 @@ def run(cfg: dict, jobs: list[Job] | None = None, http: Http | None = None) -> d
 
     data_dir, dash = paths(cfg)
     store = Store(data_dir)
+    seed_history(cfg, store)
     if cfg.get("gmail", {}).get("enabled") and http is None:
         sync_gmail(cfg, store)
     profile = profile_of(cfg)
@@ -185,10 +201,23 @@ def run(cfg: dict, jobs: list[Job] | None = None, http: Http | None = None) -> d
 
 
 def _reblock(cfg: dict, store: Store, profile: Profile) -> None:
-    """Re-apply the one-per-company rule to every stored job (companies learned this run)."""
+    """Re-apply company-level rules (block / warm / applied-before) to every stored job."""
     for d in store.jobs.values():
-        reason = d.get("base_reason") or company_block(Job.from_dict(d), cfg, store)
-        d["filtered_reason"] = reason
+        job = Job.from_dict(d)
+        job.filtered_reason = job.base_reason or company_block(job, cfg, store)
+        annotate(job, cfg, store)
+        score_job(job, profile, cfg.get("scoring", {}).get("max_skills", 15))
+        d.update(filtered_reason=job.filtered_reason, warm=job.warm, applied_before=job.applied_before,
+                 priority=job.priority)
+
+
+def seed_history(cfg: dict, store: Store) -> None:
+    """Warm companies from history.private.yaml (git-ignored)."""
+    p = cfg["_root"] / cfg.get("history", "history.private.yaml")
+    if p.exists():
+        for w in (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("warm_companies", []):
+            w = {"name": w} if isinstance(w, str) else w
+            store.add_warm(w["name"], w.get("note", ""), None, "history")
 
 
 def sync_gmail(cfg: dict, store: Store) -> int:
@@ -202,10 +231,15 @@ def sync_gmail(cfg: dict, store: Store) -> int:
     last = int(store.meta.get("gmail_last_uid", 0))
     n = 0
     try:
-        for company, when, subject, uid in fetch_applied(g, g.get("since", "2026-06-01"), last, names):
-            if store.add_company(company, when, "gmail"):
+        warm = 0
+        for company, when, subject, uid, kind in fetch_applied(g, g.get("since", "2026-06-01"), last, names):
+            if kind == "interview":
+                warm += bool(store.add_warm(company, f"{subject[:60]} ({when})", when, "gmail"))
+            elif store.add_company(company, when, "gmail"):
                 n += 1
             last = max(last, uid)
+        if warm:
+            print(f"Gmail: {warm} interview / assessment emails → warm companies")
         store.meta["gmail_last_uid"] = last
         print(f"Gmail: {n} application emails read · {len(store.companies)} companies applied to so far")
     except Exception as e:  # noqa: BLE001
@@ -217,6 +251,7 @@ def rescore(cfg: dict) -> int:
     """Re-run filters and scoring over every stored job (after editing resumes or config)."""
     data_dir, dash = paths(cfg)
     store = Store(data_dir)
+    seed_history(cfg, store)
     profile = profile_of(cfg)
     loc_ok = location_filter(cfg.get("locations", {}))
     from .sources.amazon import _brand

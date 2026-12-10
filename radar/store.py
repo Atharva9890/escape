@@ -22,6 +22,8 @@ class Store:
         # company key -> {name, first, last, count, sources}
         self.companies: dict[str, dict] = self._load(self.companies_path, {})
         self.meta: dict = self._load(self.meta_path, {})
+        self.warm_path = self.dir / "warm_companies.json"
+        self.warm: dict[str, dict] = self._load(self.warm_path, {})   # key -> {name, note, date, source}
         for j in self.jobs.values():   # migrate jobs stored before base_reason existed
             if "base_reason" not in j:
                 fr = j.get("filtered_reason")
@@ -76,6 +78,21 @@ class Store:
             c["sources"].append(source)
         return key
 
+    def add_warm(self, name: str, note: str = "", date: str | None = None, source: str = "manual") -> str | None:
+        """A company that has interviewed you / sent an assessment: never hidden, ranked first."""
+        key = company_key(name)
+        if not key:
+            return None
+        w = self.warm.setdefault(key, {"name": name.strip(), "note": note, "date": (date or "")[:10], "source": source})
+        if note and note not in w["note"]:
+            w["note"] = f"{w['note']}; {note}".strip("; ")
+        if date and date[:10] > (w.get("date") or ""):
+            w["date"] = date[:10]
+        return key
+
+    def warm_company(self, name: str) -> dict | None:
+        return self.warm.get(company_key(name))
+
     def remove_company(self, name: str) -> bool:
         return self.companies.pop(company_key(name), None) is not None
 
@@ -109,7 +126,8 @@ class Store:
 
     def save(self) -> None:
         for path, obj in ((self.jobs_path, self.jobs), (self.runs_path, self.runs),
-                          (self.companies_path, self.companies), (self.meta_path, self.meta)):
+                          (self.companies_path, self.companies), (self.meta_path, self.meta),
+                          (self.warm_path, self.warm)):
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
             tmp.replace(path)
