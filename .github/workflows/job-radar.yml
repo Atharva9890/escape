@@ -35,7 +35,9 @@ jobs:
       # Job history (data/) lives in the Actions cache, not in git.
       - uses: actions/cache/restore@v4
         with:
-          path: data
+          path: |
+            data
+            boards/discovered.yaml
           key: radar-data-${{ github.run_id }}
           restore-keys: radar-data-
 
@@ -60,7 +62,9 @@ jobs:
       - uses: actions/cache/save@v4
         if: always()
         with:
-          path: data
+          path: |
+            data
+            boards/discovered.yaml
           key: radar-data-${{ github.run_id }}
 
       - name: Build Pages site (dashboard only; CSVs and applied list stay private)
