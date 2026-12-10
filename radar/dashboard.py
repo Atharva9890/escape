@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .scoring import Profile
+from .companies import company_key
+from .exports import is_open
 from .store import Store
 from .text import fmt_salary, years_bucket
 
@@ -23,6 +25,7 @@ def _slim(j: dict) -> dict:
         "m": j.get("matched", []), "x": j.get("missing", []),
         "yrs": years_bucket(j.get("years")), "sp": j.get("sponsors"),
         "fr": j.get("filtered_reason"), "ap": j.get("applied_at"), "src": j.get("source"),
+        "ck": company_key(j.get("company")),
         "lvl": j.get("level", "mid"), "pref": bool(j.get("preferred")), "pri": j.get("priority", j.get("score", 0)),
     }
 
@@ -34,8 +37,10 @@ def payload(cfg: dict, store: Store, profile: Profile) -> dict:
         "title": cfg.get("dashboard", {}).get("title", "Job Radar"),
         "headline": profile.raw.get("headline", ""),
         "resumes": [{"name": t.name, "short": t.short, "id": t.id} for t in profile.tracks],
-        "jobs": sorted((_slim(j) for j in store.jobs.values() if not j.get("dismissed")),
+        "jobs": sorted((_slim(j) for j in store.jobs.values()
+                        if not j.get("dismissed") and (j.get("applied_at") or is_open(j, store))),
                        key=lambda j: -j["pri"]),
+        "applied_companies": len(store.companies),
         "stats": {
             "since": runs[0]["at"][:10] if runs else None,
             "runs": len(runs),

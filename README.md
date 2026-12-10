@@ -4,24 +4,23 @@ A daily job scanner built around **my** profile: a backend / distributed-systems
 (Java, Kafka, Spring Boot, AWS) with data, platform and agentic-AI experience, targeting junior
 to staff SWE roles anywhere in the US.
 
+Goal until the end of January: **as many different companies as possible, each exactly once.**
+
 Every run it:
 
-1. **Pulls the last 24 h of postings** from ~45 companies: my preferred list (Stripe, Databricks,
-   Anthropic, Confluent, Okta, NVIDIA, Amazon), fintech (Robinhood, Adyen, Coinbase, Brex,
-   Affirm, Chime, Plaid…), infra/data (Datadog, Cloudflare, MongoDB, Twilio…) and consumer companies
-   at scale. It uses public JSON endpoints: Greenhouse, Lever, Ashby, Workday and amazon.jobs.
-2. **Keeps my role families**: SWE / SDE, backend, full-stack, platform, infra, distributed systems,
-   SRE, data engineering, and AI/ML engineering. It drops intern, principal and manager roles,
-   hardware/embedded and mobile roles, and QA/sales/solutions roles.
-3. **Filters out roles I can't take**: security clearance, US-citizens-only / ITAR / green-card-only,
-   outside the US, listed max salary under $120K, or asking for more than 9 years.
-4. **Scores every role against my 5 resumes** (the same tracks as my resume builder):
-   `AI` (agentic/LLM) · `Dist` (distributed systems) · `Data` (data eng) · `Platform` · `FullStack`.
-   A track's score is the % of the job's key skills that appear on that resume. The best track is the resume to send.
-5. **Ranks by "Best for me"**: the match score, +10 for a preferred company, −12 if the posting says
-   it won't sponsor (I'll need H-1B in ~2027), +4 if it says it will, a penalty for levels or experience
-   outside my range, and a small boost for postings under 12 hours old.
-6. **Builds the dashboard**, and through `serve`, **one-click tailored resumes** and **tracker logging**.
+1. **Reads Gmail** (headers only) for application confirmations and rejections, whichever tool
+   sent the application, and adds those companies to the applied list (`data/applied_companies.json`).
+2. **Scans every open role**, not just today's postings, on ~40 configured boards plus everything
+   `radar discover` found among ~500 candidate companies (`boards/candidates.yaml`). Roles drop off when they close.
+3. **Keeps my role families** (SWE / backend / platform / distributed / data / AI-ML / full-stack, junior to staff, US only)
+   and **filters out** clearance, citizenship-only, low-salary and 10+-year roles.
+4. **One application per company.** Once a company is on the applied list, all its other roles are
+   hidden until 2027-01-31 (`one_per_company` in config). Name variants count as the same company
+   (Amazon / AWS / Amazon.com Services LLC; Facebook / Meta).
+5. **Scores every role against my 5 resumes** and ranks them by priority (match, +10 preferred company, −12 for no
+   visa sponsorship, level fit, freshness). `radar explain <id>` shows the math.
+6. **Writes the queue**: `site/queue.csv` has the single best role at each company not yet applied to,
+   best first. `site/applied_companies.txt` is the blocklist. Point any auto-apply tool at these two files.
 
 It never applies for me. I review each role and click Apply myself.
 
@@ -42,10 +41,11 @@ up. After editing, run `python -m radar rescore`.
 cd job-radar
 pip install -r requirements.txt
 cp contact.example.yaml contact.private.yaml   # fill in, once
-python -m radar check        # which boards resolve (fix or remove slugs that fail)
-python -m radar run          # fetch + score → site/index.html
-python -m radar top          # morning shortlist in the terminal
-python -m radar serve        # http://localhost:8765
+./setup_mac.sh               # venv, Gmail app password → Keychain, gmail-sync, discover, first run, 8 AM cron
+python -m radar top          # best role at each company you haven't applied to
+python -m radar serve        # http://localhost:8765 ("One per company" view is on by default)
+python -m radar companies    # who you've applied to (and from where); --add / --remove to correct it
+python -m radar discover     # re-probe boards/candidates.yaml after adding companies to it
 ```
 
 On the `serve` dashboard:

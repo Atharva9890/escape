@@ -1,0 +1,508 @@
+# Companies for `python -m radar discover` to probe on Greenhouse, Ashby and Lever.
+# A plain name is tried as a slug (lowercased, spaces removed / hyphenated); use "Name: slug1, slug2"
+# to give exact slugs. Add freely: names that don't resolve are just skipped.
+# Picked for: backend / distributed / data / platform / AI hiring in the US, mid-size to big tech.
+
+fintech:
+  - Plaid
+  - Ramp
+  - Mercury
+  - Brex
+  - Chime
+  - SoFi
+  - Marqeta
+  - Affirm
+  - Klarna
+  - Robinhood
+  - Coinbase
+  - Kraken
+  - Gemini
+  - Circle
+  - Ripple
+  - Chainalysis
+  - Anchorage Digital: anchorage
+  - Paxos
+  - Alchemy
+  - Fireblocks
+  - Modern Treasury: moderntreasury
+  - Increase
+  - Lithic
+  - Unit
+  - Synctera
+  - Column
+  - Rippling
+  - Gusto
+  - Deel
+  - Carta
+  - Navan
+  - Expensify
+  - Bill: billcom
+  - Tipalti
+  - Airwallex
+  - Wise
+  - Checkout.com: checkoutcom
+  - Bolt
+  - Toast
+  - Square: block, squareup
+  - Block
+  - Upstart
+  - LendingClub
+  - Betterment
+  - Wealthfront
+  - Public: publiccom
+  - Acorns
+  - Dave
+  - MoneyLion
+  - Esusu
+  - Petal
+  - Pipe
+  - Stash
+  - Melio
+  - Payoneer
+  - Flywire
+  - Remitly
+  - Wealthsimple
+  - Addepar
+  - iCapital
+  - Clear Street: clearstreet
+  - Two Sigma: twosigma
+  - Jump Trading: jumptrading
+  - Hudson River Trading: hudsonrivertrading, wehrtyou
+  - DRW
+  - Five Rings: fiverings
+  - Akuna Capital: akunacapital
+  - Optiver
+  - IMC
+  - Citadel Securities: citadelsecurities
+  - Tower Research: towerresearchcapital
+  - Point72
+  - Bridgewater
+  - Squarepoint: squarepointcapital
+  - Old Mission: oldmissioncapital
+  - Belvedere Trading: belvederetrading
+  - Flow Traders: flowtraders
+infra_data_devtools:
+  - Confluent
+  - Snowflake
+  - MongoDB
+  - Elastic
+  - Cockroach Labs: cockroachlabs
+  - Redis
+  - PlanetScale
+  - Neon
+  - Supabase
+  - Timescale
+  - SingleStore
+  - Starburst
+  - Dremio
+  - Fivetran
+  - dbt Labs: dbtlabsinc, dbtlabs
+  - Airbyte
+  - Astronomer
+  - Prefect
+  - Dagster
+  - Monte Carlo: montecarlodata
+  - Hightouch
+  - Census
+  - Segment
+  - Amplitude
+  - Mixpanel
+  - Heap
+  - PostHog
+  - Sigma Computing: sigmacomputing
+  - Hex
+  - Mode
+  - Observable
+  - Grafana Labs: grafanalabs
+  - Chronosphere
+  - Honeycomb
+  - New Relic: newrelic
+  - Sumo Logic: sumologic
+  - PagerDuty
+  - Sentry
+  - LaunchDarkly
+  - Statsig
+  - HashiCorp
+  - Pulumi
+  - Spacelift
+  - env0
+  - Harness
+  - CircleCI
+  - Buildkite
+  - JFrog
+  - GitHub
+  - Postman
+  - Kong
+  - Temporal: temporaltechnologies, temporal
+  - Inngest
+  - Render
+  - Railway
+  - Fly.io: flyio
+  - Vercel
+  - Netlify
+  - Cloudflare
+  - Fastly
+  - Akamai
+  - DigitalOcean
+  - Backblaze
+  - Wasabi
+  - Tailscale
+  - Teleport
+  - Twingate
+  - Zscaler
+  - CrowdStrike
+  - SentinelOne
+  - Okta
+  - Auth0
+  - 1Password: 1password
+  - Snyk
+  - Wiz
+  - Lacework
+  - Abnormal Security: abnormalsecurity
+  - Arctic Wolf: arcticwolf
+  - Tanium
+  - Vanta
+  - Drata
+  - Chainguard
+  - Socket
+  - Semgrep
+  - Material Security: materialsecurity
+  - Coalition
+  - At-Bay: atbay
+  - Databricks
+  - ClickHouse
+  - StarRocks: celerdata
+  - Pinecone
+  - Weaviate
+  - Qdrant
+  - Zilliz
+  - Chroma
+  - Upstash
+  - Retool
+  - Airtable
+  - Zapier
+  - Workato
+  - Tray.io: trayio
+  - n8n
+  - Linear
+  - Notion
+  - Figma
+  - Canva
+  - Miro
+  - Asana
+  - Atlassian
+  - Monday: mondaycom
+  - ClickUp
+  - Coda
+  - Loom
+  - Calendly
+  - Zoom
+  - Webflow
+  - Framer
+  - Squarespace
+  - Wix
+  - Shopify
+  - BigCommerce
+  - Klaviyo
+  - Attentive
+  - Braze
+  - Iterable
+  - Customer.io: customerio
+  - Twilio
+  - Sinch
+  - Bandwidth
+  - Vonage
+  - Intercom
+  - Zendesk
+  - Front
+  - Gorgias
+  - HubSpot
+  - Gong
+  - Outreach
+  - Salesloft
+  - Apollo: apolloio
+  - Clari
+  - People.ai: peopleai
+  - ZoomInfo
+  - 6sense
+  - Seismic
+  - Highspot
+  - Docusign
+  - Dropbox
+  - Box
+  - Smartsheet
+  - Procore
+  - ServiceTitan
+  - Samsara
+  - Motive: gomotive
+  - Flexport
+  - project44
+  - FourKites
+  - Convoy
+  - Stord
+  - ShipBob
+  - Faire
+  - Whatnot
+  - Poshmark
+  - Etsy
+  - eBay
+  - Wayfair
+  - Chewy
+  - StockX
+  - GOAT: goatgroup
+  - Instacart
+  - DoorDash: doordashusa
+  - Uber
+  - Lyft
+  - Airbnb
+  - Expedia
+  - Booking: bookingcom
+  - Hopper
+  - Vacasa
+  - Sonder
+  - Zillow
+  - Redfin
+  - Opendoor
+  - Compass
+  - Pinterest
+  - Reddit
+  - Snap
+  - Discord
+  - Duolingo
+  - Spotify
+  - SoundCloud
+  - Peloton
+  - Strava
+  - Calm
+  - Headspace
+  - Noom
+  - Hinge Health: hingehealth
+  - Omada Health: omadahealth
+  - Ro
+  - Hims & Hers: himshers, hims
+  - Oscar Health: oscar
+  - Devoted Health: devotedhealth
+  - Flatiron Health: flatironhealth
+  - Tempus
+  - Benchling
+  - Komodo Health: komodohealth
+  - Zocdoc
+  - Doximity
+  - Commure
+  - Abridge
+  - Ambience Healthcare: ambiencehealthcare
+  - Spring Health: springhealth
+  - Lyra Health: lyrahealth
+  - Cerebral
+  - Color
+  - Verily
+  - Grail
+  - 23andMe: 23andme
+ai:
+  - Anthropic
+  - OpenAI
+  - Cohere
+  - Mistral AI: mistral
+  - Perplexity: perplexity, perplexityai
+  - Character.AI: character
+  - Inflection
+  - Adept
+  - Hugging Face: huggingface
+  - Together AI: togetherai, together
+  - Fireworks AI: fireworksai
+  - Baseten
+  - Modal
+  - Replicate
+  - Anyscale
+  - Lambda: lambdalabs
+  - CoreWeave
+  - Crusoe
+  - Cerebras: cerebrassystems
+  - Groq
+  - SambaNova
+  - Weights & Biases: wandb
+  - Scale AI: scaleai
+  - Snorkel AI: snorkelai
+  - Labelbox
+  - Surge AI: surgeai
+  - Glean: gleanwork
+  - Harvey
+  - Hebbia
+  - Sierra
+  - Decagon
+  - Cresta
+  - Writer
+  - Jasper
+  - Runway
+  - Pika
+  - ElevenLabs
+  - Descript
+  - Otter: otterai
+  - AssemblyAI
+  - Deepgram
+  - Rev
+  - Synthesia
+  - Hippocratic AI: hippocraticai
+  - Cognition
+  - Cursor: anysphere
+  - Replit
+  - Sourcegraph
+  - Codeium: exafunction
+  - Tabnine
+  - LangChain: langchain
+  - LlamaIndex: llamaindex
+  - Arize AI: arizeai
+  - Fiddler AI: fiddlerai
+  - Galileo
+  - Braintrust: braintrustdata
+  - Weights: weightsandbiases
+  - E2B
+  - Browserbase
+  - Inferact
+  - Physical Intelligence: physicalintelligence
+  - Skild AI: skildai
+  - Figure: figureai
+  - Covariant
+  - Applied Intuition: appliedintuition
+  - Wayve
+  - Waymo
+  - Aurora: aurorainnovation
+  - Nuro
+  - Zoox
+  - Motional
+  - Kodiak Robotics: kodiak
+  - Gatik
+  - Plus: plusai
+  - Torc Robotics: torcrobotics
+  - Anduril
+  - Shield AI: shieldai
+  - Skydio
+  - Zipline: flyzipline
+  - Rivian
+  - Lucid Motors: lucidmotors
+  - Tesla
+  - Joby Aviation: jobyaviation
+  - Archer Aviation: archer
+  - Relativity Space: relativity
+  - Rocket Lab: rocketlab
+  - Planet: planetlabs
+  - Samsara
+consumer_and_saas:
+  - Twitch
+  - Roblox
+  - Epic Games: epicgames
+  - Riot Games: riotgames
+  - Unity
+  - Niantic
+  - Scopely
+  - Playstation: sonyinteractiveentertainment
+  - Netflix
+  - Hulu
+  - Paramount
+  - Warner Bros. Discovery: warnerbrosdiscovery
+  - NBCUniversal
+  - The New York Times: thenewyorktimes, nytimes
+  - Medium
+  - Substack
+  - Patreon
+  - Kickstarter
+  - Eventbrite
+  - Yelp
+  - Nextdoor
+  - Thumbtack
+  - Angi
+  - TaskRabbit
+  - Rover
+  - Care.com: carecom
+  - Grammarly
+  - Quizlet
+  - Chegg
+  - Coursera
+  - Udemy
+  - Masterclass
+  - Khan Academy: khanacademy
+  - Brightwheel
+  - ClassDojo
+  - Handshake
+  - Indeed
+  - Glassdoor
+  - ZipRecruiter
+  - Greenhouse
+  - Lever
+  - Ashby
+  - Lattice
+  - Culture Amp: cultureamp
+  - 15Five: 15five
+  - Justworks
+  - TriNet
+  - Paylocity
+  - Workday
+  - ServiceNow
+  - Salesforce
+  - Adobe
+  - Autodesk
+  - Intuit
+  - VMware
+  - Nutanix
+  - Pure Storage: purestorage
+  - NetApp
+  - Arista Networks: arista
+  - Palo Alto Networks: paloaltonetworks
+  - Fortinet
+  - Splunk
+  - Datadog
+  - Dynatrace
+  - Elastic
+  - Qualtrics
+  - SurveyMonkey: momentive
+  - Medallia
+  - Sprinklr
+  - Hootsuite
+  - Sprout Social: sproutsocial
+  - Yext
+  - Contentful
+  - Sanity
+  - Algolia
+  - Mapbox
+  - Esri
+  - Foursquare
+  - Carvana
+  - Vroom
+  - CarGurus
+  - Cars.com: carscom
+  - TrueCar
+  - Turo
+  - Getaround
+  - Bird
+  - Lime
+  - FanDuel
+  - DraftKings
+  - PrizePicks
+  - Underdog Fantasy: underdogfantasy
+  - Sleeper
+  - Moloco
+  - The Trade Desk: thetradedesk
+  - AppLovin
+  - Unity Ads: unity
+  - Liftoff
+  - Criteo
+  - Taboola
+  - Outbrain
+  - Celonis
+  - UiPath
+  - Automation Anywhere: automationanywhere
+  - Palantir
+  - C3 AI: c3ai
+  - Dataiku
+  - DataRobot
+  - Domino Data Lab: dominodatalab
+  - H2O.ai: h2oai
+  - Alteryx
+  - Collibra
+  - Alation
+  - Atlan
+  - Informatica
+  - Talend
+  - Matillion
+  - Rivery
+  - Hevo

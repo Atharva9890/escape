@@ -78,6 +78,7 @@ main{padding:20px 28px 40px}
   <label title="Hide roles that say they won't sponsor a visa (you'll need H-1B ~2027)"><input type="checkbox" id="sponsor"> Hide no-sponsor</label>
   <label><input type="checkbox" id="prefOnly"> ★ Preferred only</label>
   <select id="level"><option value="">Any level</option><option>junior</option><option>mid</option><option>senior</option><option>staff</option></select>
+  <label title="Show only the best role at each company"><input type="checkbox" id="perCompany" checked> One per company</label>
   <label><input type="checkbox" id="hideApplied"> Hide applied</label>
   <label title="Show roles removed by clearance / citizenship / salary / location filters"><input type="checkbox" id="showFiltered"> Show filtered out</label>
   <select id="resume"><option value="">All</option></select>
@@ -113,7 +114,13 @@ function sync(path, body){
   if (!served) return;
   fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}).catch(()=>{});
 }
-function setApplied(id, v){ state.applied[id] = v; saveLocal(); sync("api/applied", {id, applied:v}); draw(); }
+function setApplied(id, v){
+  state.applied[id] = v; saveLocal(); sync("api/applied", {id, applied:v});
+  // One per company: applying hides the company's other roles right away.
+  const j = DATA.jobs.find(x => x.id === id);
+  if (j) for (const o of DATA.jobs) if (o.ck === j.ck && o.id !== id) { if (v) { o._fr = o.fr; o.fr = `already applied to ${j.c}`; } else if ("_fr" in o) { o.fr = o._fr; delete o._fr; } }
+  draw();
+}
 function hide(id){ state.hidden[id] = true; saveLocal(); sync("api/dismiss", {id}); draw(); }
 
 function ring(score){
@@ -180,7 +187,10 @@ function filtered(){
     salary: (a,b) => b.smax-a.smax || b.score-a.score,
     company: (a,b) => a.c.localeCompare(b.c) || b.score-a.score,
   }[s];
-  return out.sort(cmp);
+  out.sort(cmp);
+  if (!$("perCompany").checked) return out;
+  const seen = new Set();
+  return out.filter(j => { const k = j.ck || j.c; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 function draw(){
@@ -189,7 +199,8 @@ function draw(){
   $("more").hidden = list.length <= limit;
   const visible = DATA.jobs.filter(j => (!j.fr || $("showFiltered").checked) && !state.hidden[j.id]);
   const appliedN = DATA.jobs.filter(isApplied).length;
-  $("count").textContent = `${list.length} of ${visible.length} roles · ${appliedN} applied`;
+  const companies = new Set(visible.filter(j => !isApplied(j)).map(j => j.ck || j.c)).size;
+  $("count").textContent = `${list.length} shown · ${companies} companies not yet applied · ${DATA.applied_companies} applied to`;
   $("minv").textContent = $("min").value + "%";
 }
 
@@ -205,7 +216,7 @@ function init(){
     last ? `Last run: <b>${last.new}</b> new${last.sources_ok ? ` · <b>${last.sources_ok}</b> boards ok` : ""}${last.sources_failed ? ` · <b style="color:var(--low)">${last.sources_failed}</b> failed` : ""}` : ""
   ].filter(Boolean).join("<span>·</span>");
   for (const r of DATA.resumes) $("resume").insertAdjacentHTML("beforeend", `<option value="${esc(r.short)}">${esc(r.name)}</option>`);
-  for (const id of ["q","min","remote","sponsor","prefOnly","level","hideApplied","showFiltered","resume","sort"])
+  for (const id of ["q","min","remote","sponsor","prefOnly","level","perCompany","hideApplied","showFiltered","resume","sort"])
     $(id).addEventListener("input", () => { limit = PAGE; draw(); });
   $("more").onclick = () => { limit += PAGE; draw(); };
   $("grid").addEventListener("click", e => {

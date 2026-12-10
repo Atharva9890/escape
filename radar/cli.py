@@ -1,7 +1,11 @@
 """Job Radar: finds, filters and ranks new roles against your 5 resume tracks. You still click Apply.
 
-  python -m radar run                 # daily run: fetch last 24h, filter, score, build dashboard
-  python -m radar top [-n 15]         # morning shortlist in the terminal
+  python -m radar run                 # daily run: Gmail sync, every open role, one per company, dashboard
+  python -m radar top [-n 15]         # best role at each company you haven't applied to
+  python -m radar discover            # find hundreds more company boards (boards/candidates.yaml)
+  python -m radar gmail-sync [--full] # learn companies you've applied to from Gmail
+  python -m radar companies [--add X] [--remove X]   # the applied-companies list
+  python -m radar queue               # site/queue.csv + site/applied_companies.txt for other tools
   python -m radar serve               # dashboard on http://localhost:8765 (Apply → tracker, Resume ↓ → DOCX)
   python -m radar resume <job-id>     # tailored 1-page DOCX for one job
   python -m radar explain <id|url>    # why a job got its score, resume and rank
@@ -61,9 +65,8 @@ def cmd_run(cfg, args):
 
 
 def cmd_top(cfg, args):
-    jobs = [j for j in _store(cfg).jobs.values()
-            if not j.get("filtered_reason") and not j.get("applied_at") and not j.get("dismissed")]
-    jobs.sort(key=lambda j: -j.get("priority", 0))
+    from .exports import queue
+    jobs = queue(_store(cfg))   # best open role per company you haven't applied to
     for i, j in enumerate(jobs[: args.n], 1):
         flag = " ★" if j.get("preferred") else ""
         warn = "  [no sponsorship]" if j.get("sponsors") is False else ""
@@ -71,6 +74,46 @@ def cmd_top(cfg, args):
         print(f"       {j['url']}")
     if not jobs:
         print("Nothing new. Run `python -m radar run` first.")
+
+
+def cmd_gmail(cfg, args):
+    store = _store(cfg)
+    if args.full:
+        store.meta["gmail_last_uid"] = 0
+    pipeline.sync_gmail(cfg, store)
+    store.save()
+    pipeline.rescore(cfg)
+    print(f"{len(store.companies)} companies now blocked until {(cfg.get('one_per_company') or {}).get('until', '—')}")
+
+
+def cmd_companies(cfg, args):
+    store = _store(cfg)
+    for n in args.add or []:
+        store.add_company(n, None, "manual")
+    for n in args.remove or []:
+        print(("  - removed " if store.remove_company(n) else "  ! not in list: ") + n)
+    if args.add or args.remove:
+        store.save()
+        pipeline.rescore(cfg)
+    rows = sorted(store.companies.values(), key=lambda c: c["last"], reverse=True)
+    for c in rows[: args.n]:
+        print(f"  {c['last']}  {c['name']:<32} x{c['count']:<3} {', '.join(c['sources'])}")
+    print(f"{len(rows)} companies applied to.")
+
+
+def cmd_discover(cfg, args):
+    from .companies import company_key
+    from .discover import discover
+    known = {company_key(pipeline._label(a, e).split(":", 1)[1]) for a, e in pipeline._entries(cfg)} if args.skip_known else set()
+    discover(cfg, cfg["_root"] / args.candidates, pipeline.discovered_path(cfg), known=known)
+    print("Next: python -m radar run")
+
+
+def cmd_queue(cfg, args):
+    from .exports import queue, write_exports
+    n = write_exports(cfg, _store(cfg))
+    site = pipeline.paths(cfg)[1].parent
+    print(f"{n} companies in the queue → {site / 'queue.csv'}  (blocklist: {site / 'applied_companies.txt'})")
 
 
 def cmd_explain(cfg, args):
@@ -218,6 +261,12 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run").set_defaults(f=cmd_run)
     t = sub.add_parser("top"); t.add_argument("-n", type=int, default=15); t.set_defaults(f=cmd_top)
+    g = sub.add_parser("gmail-sync", help="learn applied companies from Gmail"); g.add_argument("--full", action="store_true", help="re-read all mail since gmail.since"); g.set_defaults(f=cmd_gmail)
+    c = sub.add_parser("companies", help="list / edit companies you've applied to")
+    c.add_argument("--add", nargs="*"); c.add_argument("--remove", nargs="*"); c.add_argument("-n", type=int, default=50); c.set_defaults(f=cmd_companies)
+    dv = sub.add_parser("discover", help="find more company job boards"); dv.add_argument("--candidates", default="boards/candidates.yaml")
+    dv.add_argument("--all", dest="skip_known", action="store_false", help="also re-probe companies already in config"); dv.set_defaults(f=cmd_discover)
+    sub.add_parser("queue", help="write queue.csv / applied_companies.txt").set_defaults(f=cmd_queue)
     x = sub.add_parser("explain", help="why a job got its score / resume (id or URL fragment)"); x.add_argument("ids", nargs="+"); x.set_defaults(f=cmd_explain)
     r = sub.add_parser("resume"); r.add_argument("ids", nargs="+"); r.set_defaults(f=cmd_resume)
     sub.add_parser("rescore").set_defaults(f=cmd_rescore)

@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .companies import company_key
 from .text import parse_iso
 
 
@@ -14,8 +15,17 @@ class Store:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.jobs_path = self.dir / "jobs.json"
         self.runs_path = self.dir / "runs.json"
+        self.companies_path = self.dir / "applied_companies.json"
+        self.meta_path = self.dir / "meta.json"
         self.jobs: dict[str, dict] = self._load(self.jobs_path, {})
         self.runs: list[dict] = self._load(self.runs_path, [])
+        # company key -> {name, first, last, count, sources}
+        self.companies: dict[str, dict] = self._load(self.companies_path, {})
+        self.meta: dict = self._load(self.meta_path, {})
+        for j in self.jobs.values():   # migrate jobs stored before base_reason existed
+            if "base_reason" not in j:
+                fr = j.get("filtered_reason")
+                j["base_reason"] = None if (fr or "").startswith("already applied") else fr
 
     @staticmethod
     def _load(path: Path, default):
@@ -49,7 +59,28 @@ class Store:
         if not j:
             return False
         j["applied_at"] = datetime.now(timezone.utc).isoformat() if applied else None
+        if applied:
+            self.add_company(j.get("company", ""), j["applied_at"][:10], "dashboard")
         return True
+
+    # ---------------------------------------------------------- applied companies
+    def add_company(self, name: str, date: str | None = None, source: str = "manual") -> str | None:
+        key = company_key(name)
+        if not key:
+            return None
+        date = (date or datetime.now(timezone.utc).date().isoformat())[:10]
+        c = self.companies.setdefault(key, {"name": name.strip(), "first": date, "last": date, "count": 0, "sources": []})
+        c["first"], c["last"] = min(c["first"], date), max(c["last"], date)
+        c["count"] += 1
+        if source not in c["sources"]:
+            c["sources"].append(source)
+        return key
+
+    def remove_company(self, name: str) -> bool:
+        return self.companies.pop(company_key(name), None) is not None
+
+    def applied_company(self, name: str) -> dict | None:
+        return self.companies.get(company_key(name))
 
     def seed_applied(self, entries: list) -> int:
         """Mark jobs applied from config `already_applied` (URL fragments or job ids),
@@ -63,6 +94,7 @@ class Store:
             for j in self.jobs.values():
                 if not j.get("applied_at") and (j["id"].lower() == frag or frag in (j.get("url") or "").lower()):
                     j["applied_at"] = when or datetime.now(timezone.utc).isoformat()
+                    self.add_company(j.get("company", ""), j["applied_at"][:10], "config")
                     n += 1
         return n
 
@@ -76,7 +108,8 @@ class Store:
         return len(old)
 
     def save(self) -> None:
-        for path, obj in ((self.jobs_path, self.jobs), (self.runs_path, self.runs)):
+        for path, obj in ((self.jobs_path, self.jobs), (self.runs_path, self.runs),
+                          (self.companies_path, self.companies), (self.meta_path, self.meta)):
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
             tmp.replace(path)

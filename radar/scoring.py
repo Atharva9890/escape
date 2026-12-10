@@ -94,7 +94,8 @@ def track_score(need: set[str], t: Track) -> int:
 
 
 def score_job(job: Job, profile: Profile, max_skills: int = 15) -> None:
-    job.skills = key_skills(job.description, job.title, limit=max_skills)
+    if job.description or not job.skills:   # stored jobs keep their skills (descriptions aren't stored)
+        job.skills = key_skills(job.description, job.title, limit=max_skills)
     job.level = seniority(job.title)
     if not job.skills:
         job.scores = {t.short: 0 for t in profile.tracks}

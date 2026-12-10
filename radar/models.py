@@ -34,6 +34,8 @@ class Job:
     years: Optional[int] = None
     sponsors: Optional[bool] = None   # True / False (explicitly no) / None (not stated)
     filtered_reason: Optional[str] = None
+    base_reason: Optional[str] = None
+    applied_at: Optional[str] = None  # job-level filter result (clearance, salary, location...)
     level: str = "mid"                 # junior | mid | senior | staff | principal
     preferred: bool = False            # on the preferred-companies list
     priority: float = 0.0              # match adjusted for company / sponsorship / level / freshness

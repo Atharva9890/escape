@@ -388,3 +388,119 @@ class TestPipeline(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOnePerCompany(unittest.TestCase):
+    def test_company_key(self):
+        from radar.companies import company_key as k
+        self.assertEqual(k("Amazon.com Services LLC"), k("AWS"))
+        self.assertEqual(k("The Trade Desk"), k("TradeDesk"))
+        self.assertEqual(k("Facebook"), k("Meta"))
+        self.assertEqual(k("Schrödinger, Inc."), "schrodinger")
+        self.assertEqual(k("Hopper <> HTS"), "hopper")
+        self.assertNotEqual(k("Stripe"), k("Strava"))
+
+    def test_gmail_subjects(self):
+        from radar.companies import company_key as k
+        from radar.gmail import company_from_email as f
+        cases = [
+            ("Thank you for applying to Acme!", "no-reply@us.greenhouse-mail.io", "acme"),
+            ("Acme | Thanks for Applying!", "no-reply@ashbyhq.com", "acme"),
+            ("We received your application for Software Engineer II at Acme", "no-reply@ashbyhq.com", "acme"),
+            ("Thank you for applying to the Backend Engineer role", "careers-noreply@acmegames.com", "acmegames"),
+            ("Thank you for your application for the Senior SWE - R-123", "acme@myworkday.com", "acme"),
+            ("Pat, we've received your application for Acme Corp!", "no-reply@ashbyhq.com", "acme"),
+            ("We've Received Your Application - Thanks!", "Acme <no-reply@ashbyhq.com>", "acme"),
+            ("Update on your Application", "no-reply@acme.com", "acme"),
+            ("Pat, your application was sent to Acme", "LinkedIn <jobs-noreply@linkedin.com>", "acme"),
+            ("Complete your application: Backend Engineer", "indeedapply@indeed.com", ""),
+            ("New jobs for you: Backend Engineer", "jobs@acme.com", ""),
+        ]
+        for subj, sender, want in cases:
+            self.assertEqual(k(f(subj, sender, {"Pat"})), want, subj)
+
+    def _setup(self, tmp):
+        cfg = pipeline.load_config(ROOT / "config.yaml")
+        cfg["gmail"] = {"enabled": False}
+        cfg["one_per_company"] = {"enabled": True, "until": "2099-01-31"}
+        cfg["output"] = {"data_dir": f"{tmp}/data", "dashboard": f"{tmp}/index.html"}
+        cfg["run"] = {"lookback_hours": 0}
+        cfg["already_applied"] = []
+        cfg["sources"] = {}
+        cfg["use_discovered_boards"] = False
+        return cfg
+
+    def _job(self, i, company, title="Backend Software Engineer"):
+        return Job(source="t", native_id=str(i), company=company, title=title, url=f"https://x/{i}",
+                   description="Java, Kafka, Spring Boot microservices, PostgreSQL, Redis, AWS, Kubernetes. Remote - US.",
+                   location="Remote - US", posted_at=datetime.now(timezone.utc).isoformat())
+
+    def test_applied_company_blocks_all_its_roles_and_queue_is_one_per_company(self):
+        from radar.exports import queue
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = self._setup(tmp)
+            store = Store(Path(tmp) / "data")
+            store.add_company("Acme Inc.", "2026-12-01", "gmail")
+            store.save()
+            jobs = [self._job(1, "Acme"), self._job(2, "ACME, Inc.", "Platform Engineer"),
+                    self._job(3, "Globex"), self._job(4, "Globex", "Senior Backend Engineer"), self._job(5, "Initech")]
+            pipeline.run(cfg, jobs=jobs)
+            store = Store(Path(tmp) / "data")
+            for i in (1, 2):
+                self.assertTrue(store.jobs[f"t:acme:{i}" if i == 1 else "t:acme-inc:2"]["filtered_reason"].startswith("already applied"))
+            q = queue(store)
+            self.assertEqual(sorted(j["company"] for j in q), ["Globex", "Initech"])   # one Globex role only
+            self.assertTrue((Path(tmp) / "queue.csv").exists())
+            self.assertIn("Acme", (Path(tmp) / "applied_companies.txt").read_text())
+
+            # Apply to Globex from the dashboard: its other role disappears on the next rescore.
+            store.set_applied("t:globex:3", True)
+            store.save()
+            pipeline.rescore(cfg)
+            store = Store(Path(tmp) / "data")
+            self.assertTrue(store.jobs["t:globex:4"]["filtered_reason"].startswith("already applied"))
+            self.assertIsNone(store.jobs["t:globex:3"]["filtered_reason"])        # the one you applied to stays visible
+            self.assertEqual([j["company"] for j in queue(store)], ["Initech"])
+
+    def test_block_expires(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = self._setup(tmp)
+            cfg["one_per_company"]["until"] = "2020-01-01"
+            store = Store(Path(tmp) / "data")
+            store.add_company("Acme", "2019-12-01", "gmail")
+            self.assertIsNone(pipeline.company_block(self._job(1, "Acme"), cfg, store))
+
+    def test_closed_roles_drop_out(self):
+        from radar.exports import is_open
+        with tempfile.TemporaryDirectory() as tmp:
+            st = Store(Path(tmp))
+            st.runs.append({"at": datetime.now(timezone.utc).isoformat()})
+            fresh = {"last_seen": datetime.now(timezone.utc).isoformat()}
+            gone = {"last_seen": (datetime.now(timezone.utc) - timedelta(days=4)).isoformat()}
+            self.assertTrue(is_open(fresh, st))
+            self.assertFalse(is_open(gone, st))
+
+    def test_migration_keeps_old_filters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "jobs.json").write_text(json.dumps({"a": {"id": "a", "filtered_reason": "clearance: TS/SCI"}}))
+            self.assertEqual(Store(Path(tmp)).jobs["a"]["base_reason"], "clearance: TS/SCI")
+
+    def test_discover(self):
+        from radar.discover import candidates, probe
+        from radar.filters import title_filter
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "c.yaml"
+            p.write_text("g:\n  - Acme Labs\n  - Initech: initech-hq\n")
+            c = dict(candidates(p))
+            self.assertEqual(c["Acme Labs"][:2], ["acmelabs", "acme-labs"])
+            self.assertEqual(c["Initech"][0], "initech-hq")
+
+        class H:
+            def get(self, url, **kw):
+                if "greenhouse" in url and "/acmelabs/" in url:
+                    return {"jobs": [{"title": "Backend Engineer", "location": {"name": "Austin, TX"}},
+                                     {"title": "Account Executive", "location": {"name": "Austin, TX"}}]}
+                raise ConnectionError("404")
+        r = probe("Acme Labs", ["acmelabs"], H(), title_filter({"include": [r"\bengineer\b"], "exclude": [r"account"]}))
+        self.assertEqual((r["ats"], r["slug"], r["relevant"], r["open"]), ("greenhouse", "acmelabs", 1, 2))
+        self.assertIsNone(probe("Nope", ["nope"], H(), lambda t: True))

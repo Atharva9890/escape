@@ -7,9 +7,31 @@ dashboard:
   title: Atharva's Job Radar
 
 run:
-  lookback_hours: 24      # only postings from the last N hours (0 = everything currently open)
-  retention_days: 120
-  workers: 10
+  lookback_hours: 0       # 0 = every role that's currently open, not just today's (roles drop off when they close)
+  retention_days: 60
+  workers: 12
+
+# One application per company. Once you've applied to a company (via the dashboard, Gmail, or any
+# other tool), all its other roles are hidden until this date, so each application goes somewhere new.
+one_per_company:
+  enabled: true
+  until: 2027-01-31
+
+# Learn applied companies from Gmail on every run (confirmation + rejection emails, headers only).
+# Setup: Google Account → Security → App passwords → create one, then on your Mac:
+#   security add-generic-password -a "$USER" -s job-radar-gmail -w 'xxxx xxxx xxxx xxxx'
+gmail:
+  enabled: true
+  address: ""               # read from contact.private.yaml (gmail_address) so it stays out of git
+  since: 2026-06-01          # how far back to look on the first sync
+  self_names: [Atharva]      # so "Atharva, we received…" isn't read as a company
+
+# queue.csv: best role per company not yet applied to, for you or any auto-apply tool
+queue:
+  min_score: 50
+
+# Extra boards found by `python -m radar discover` (from boards/candidates.yaml)
+discovered_boards: boards/discovered.yaml
 
 # Titles worth looking at. Case-insensitive regexes matched against the job title.
 roles:
@@ -105,9 +127,9 @@ sources:
     - {name: NVIDIA, url: 'https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite', search: 'software engineer'}
     - {name: Salesforce, url: 'https://salesforce.wd12.myworkdayjobs.com/External_Career_Site', search: 'software engineer'}
   amazon:
-    - {query: 'software development engineer', max_pages: 3}
-    - {query: 'data engineer', max_pages: 1}
-    - {query: 'machine learning engineer', max_pages: 1}
+    - {query: 'software development engineer', max_pages: 5}
+    - {query: 'data engineer', max_pages: 2}
+    - {query: 'machine learning engineer', max_pages: 2}
   smartrecruiters: []
   apify: []
     # Google / Meta / Apple / Microsoft / Netflix have no public job API. To include them,
