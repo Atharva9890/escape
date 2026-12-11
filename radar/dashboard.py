@@ -44,6 +44,24 @@ def _public(j: dict) -> dict:
     return j
 
 
+def _cv(profile: Profile) -> dict:
+    """Resume content for in-browser tailoring. Each item carries its skills so the page can reorder it."""
+    from .skills import extract_skills
+    raw = profile.raw
+    item = lambda text: {"t": text, "k": sorted(extract_skills(text))}  # noqa: E731
+    return {
+        "name": raw.get("name", ""),
+        "experience": [{k: e.get(k, "") for k in ("title", "company", "dates", "location", "key")}
+                       for e in raw.get("experience", [])],
+        "education": raw.get("education", []),
+        "projects": [item(p) for p in raw.get("projects", [])],
+        "tracks": {t["short"]: {"name": t.get("name", t["short"]),
+                                "skills": [item(g.strip()) for g in t["skills_line"].split("|")],
+                                "bullets": {k: [item(b) for b in v] for k, v in t["bullets"].items()}}
+                   for t in raw.get("tracks", [])},
+    }
+
+
 def payload(cfg: dict, store: Store, profile: Profile) -> dict:
     runs = store.runs
     public = bool(os.environ.get("RADAR_PUBLIC") or cfg.get("dashboard", {}).get("public"))
@@ -59,6 +77,7 @@ def payload(cfg: dict, store: Store, profile: Profile) -> dict:
         "resumes": [{"name": t.name, "short": t.short, "id": t.id} for t in profile.tracks],
         "jobs": jobs,
         "public": public,
+        "cv": _cv(profile),
         "applied_companies": len(store.companies),
         "stats": {
             "since": runs[0]["at"][:10] if runs else None,

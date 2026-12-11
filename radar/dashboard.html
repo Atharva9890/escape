@@ -107,7 +107,8 @@ const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "#";
 const LS = "radar.state.v1";
 const state = Object.assign({applied:{}, hidden:{}}, JSON.parse(localStorage.getItem(LS) || "{}"));
 const saveLocal = () => localStorage.setItem(LS, JSON.stringify(state));
-const served = location.protocol.startsWith("http");
+// "served" = running under `radar serve` on your Mac (has /api). The public web build has no server.
+const served = location.protocol.startsWith("http") && !DATA.public;
 let limit = PAGE;
 
 const resumeName = Object.fromEntries(DATA.resumes.map(r => [r.short, r.name]));
@@ -125,6 +126,50 @@ function setApplied(id, v){
   draw();
 }
 function hide(id){ state.hidden[id] = true; saveLocal(); sync("api/dismiss", {id}); draw(); }
+
+// ---- In-browser tailored resume (web build). Only reorders your real content; nothing is invented.
+const CK = "radar.contact.v1";
+function contact(edit){
+  let c = JSON.parse(localStorage.getItem(CK) || "null");
+  if (!c || edit) {
+    const name = prompt("Name on your resume (saved only in this browser):", c?.name || DATA.cv.name);
+    if (name === null) return null;
+    const line1 = prompt("Contact line 1 (phone · email · location):", c?.line1 || "");
+    if (line1 === null) return null;
+    const line2 = prompt("Contact line 2 (LinkedIn · GitHub · work authorization), optional:", c?.line2 || "") || "";
+    c = {name, line1, line2}; localStorage.setItem(CK, JSON.stringify(c));
+  }
+  return c;
+}
+function openResume(j){
+  const c = contact(false); if (!c) return;
+  const cv = DATA.cv, tr = cv.tracks[j.best] || Object.values(cv.tracks)[0];
+  const want = new Set([...j.m, ...j.x]);
+  const rel = it => it.k.filter(k => want.has(k)).length;
+  const order = list => list.map((it, i) => [it, i]).sort((a, b) => rel(b[0]) - rel(a[0]) || a[1] - b[1]).map(x => x[0].t);
+  const li = t => `<li>${esc(t)}</li>`;
+  const exp = cv.experience.map(e => `<div class="role"><b>${esc(e.title)}</b> <span>— ${esc(e.company)} · ${esc(e.dates)} | ${esc(e.location)}</span></div>
+    <ul>${order(tr.bullets[e.key] || []).map(li).join("")}</ul>`).join("");
+  const edu = cv.education.map(([d, s, g, n]) => `<div class="role"><b>${esc(d)}, ${esc(s)}</b> <span>· ${esc(g)} · ${esc(n)}</span></div>`).join("");
+  const title = `${c.name} - ${j.c}`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    @page{size:letter;margin:0.45in 0.5in}body{font:10pt Calibri,Carlito,Arial,sans-serif;color:#000;max-width:7.5in;margin:auto}
+    h1{font-size:15pt;color:#1F4E79;text-align:center;margin:0 0 2px}.ct{text-align:center;color:#595959;font-size:9pt;margin:0}
+    h2{font-size:10pt;color:#1F4E79;text-transform:uppercase;border-bottom:1.2px solid #1F4E79;margin:7px 0 2px;padding-bottom:1px}
+    .role{margin-top:3px}.role span{color:#595959}ul{margin:1px 0 0;padding-left:14px}li{margin:1px 0}p{margin:2px 0;font-size:9.5pt}
+    .bar{font:13px system-ui;background:#eef3fa;border:1px solid #c9d6ea;padding:8px 10px;margin-bottom:10px;border-radius:6px}
+    @media print{.bar{display:none}}</style></head><body>
+    <div class="bar">Tailored for <b>${esc(j.t)}</b> at <b>${esc(j.c)}</b> using your ${esc(tr.name)}. Press <b>⌘P → Save as PDF</b>.</div>
+    <h1>${esc(c.name)}</h1>${c.line1 ? `<p class="ct">${esc(c.line1)}</p>` : ""}${c.line2 ? `<p class="ct">${esc(c.line2)}</p>` : ""}
+    <h2>Technical Skills</h2><p>${order(tr.skills).map(esc).join(" | ")}</p>
+    <h2>Professional Experience</h2>${exp}
+    <h2>Key Projects</h2><ul>${order(cv.projects).map(li).join("")}</ul>
+    <h2>Education</h2>${edu}
+    <script>setTimeout(()=>print(),300)<\/script></body></html>`;
+  const w = window.open("", "_blank");
+  if (!w) { alert("Allow pop-ups for this page to open the resume."); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
 
 function ring(score){
   const r = 19, c = 2*Math.PI*r, col = score>=80 ? "var(--good)" : score>=60 ? "var(--mid)" : "var(--low)";
@@ -164,7 +209,9 @@ function card(j){
     ${applied
       ? `<span class="applied">✓ Applied</span><button class="link" data-undo="${esc(j.id)}">undo</button>`
       : `<a class="btn" href="${esc(safeUrl(j.u))}" target="_blank" rel="noopener" data-apply="${esc(j.id)}">Apply →</a>`}
-    ${served && j.best ? `<a class="btn ghost" href="api/resume?id=${encodeURIComponent(j.id)}" title="Download your ${esc(resumeName[j.best]||j.best)}, reordered for this job">Resume ↓</a>` : ""}
+    ${j.best ? (served
+      ? `<a class="btn ghost" href="api/resume?id=${encodeURIComponent(j.id)}" title="Download your ${esc(resumeName[j.best]||j.best)}, reordered for this job">Resume ↓</a>`
+      : `<button class="btn ghost" data-cv="${esc(j.id)}" title="Open your ${esc(resumeName[j.best]||j.best)}, reordered for this job; save as PDF">Resume ↓</button>`) : ""}
     <button class="link" data-note="${esc(j.id)}" title="Copy a short referral request for LinkedIn">copy referral note</button>
     <span class="spacer"></span><button class="link" data-hide="${esc(j.id)}" title="Hide this role">hide</button>
   </div></article>`;
@@ -220,15 +267,18 @@ function init(){
   if (st.runs) $("stats").innerHTML = [
     `Since <b>${esc(st.since)}</b>`, `<b>${st.runs}</b> runs`, `<b>${st.relevant.toLocaleString()}</b> relevant jobs found`,
     `<b>${st.filtered.toLocaleString()}</b> filtered out`,
-    last ? `Last run: <b>${last.new}</b> new${last.sources_ok ? ` · <b>${last.sources_ok}</b> boards ok` : ""}${last.sources_failed ? ` · <b style="color:var(--low)">${last.sources_failed}</b> failed` : ""}` : ""
+    last ? `Last run: <b>${last.new}</b> new${last.sources_ok ? ` · <b>${last.sources_ok}</b> boards ok` : ""}${last.sources_failed ? ` · <b style="color:var(--low)">${last.sources_failed}</b> failed` : ""}` : "",
+    !served ? `<button class="link" id="editContact" title="Name and contact lines printed on your resumes (kept in this browser only)">✎ resume contact</button>` : ""
   ].filter(Boolean).join("<span>·</span>");
+  $("editContact")?.addEventListener("click", () => contact(true));
   for (const r of DATA.resumes) $("resume").insertAdjacentHTML("beforeend", `<option value="${esc(r.short)}">${esc(r.name)}</option>`);
   for (const id of ["q","min","remote","sponsor","prefOnly","warmOnly","level","perCompany","hideApplied","showFiltered","resume","sort"])
     $(id).addEventListener("input", () => { limit = PAGE; draw(); });
   $("more").onclick = () => { limit += PAGE; draw(); };
   $("grid").addEventListener("click", e => {
-    const t = e.target.closest("[data-apply],[data-undo],[data-hide],[data-note]");
+    const t = e.target.closest("[data-apply],[data-undo],[data-hide],[data-note],[data-cv]");
     if (!t) return;
+    if (t.dataset.cv) openResume(DATA.jobs.find(x => x.id === t.dataset.cv));
     if (t.dataset.apply) setTimeout(() => setApplied(t.dataset.apply, true), 0);  // let the link open first
     if (t.dataset.undo) setApplied(t.dataset.undo, false);
     if (t.dataset.hide) hide(t.dataset.hide);
